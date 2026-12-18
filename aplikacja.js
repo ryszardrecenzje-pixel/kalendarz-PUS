@@ -5,7 +5,7 @@ const GODZINA = 3600 * 1000;
 const fmt = (opcje) => new Intl.DateTimeFormat('pl-PL', { timeZone: STREFA, ...opcje });
 const F_GODZ = fmt({ hour: '2-digit', minute: '2-digit' });
 const F_DZIEN = fmt({ weekday: 'long', day: 'numeric', month: 'long' });
-const F_MIES = new Intl.DateTimeFormat('pl-PL', { timeZone: 'UTC', month: 'long', year: 'numeric' });
+const F_TYDZ = new Intl.DateTimeFormat('pl-PL', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
 const F_KLUCZ = new Intl.DateTimeFormat('sv-SE', { timeZone: STREFA }); // RRRR-MM-DD
 const kluczDnia = (iso) => F_KLUCZ.format(new Date(iso));
 const zakres = (t) => `${F_GODZ.format(new Date(t.start))}–${F_GODZ.format(new Date(t.koniec))}`;
@@ -15,7 +15,7 @@ let polacz;            // funkcja wysyłająca polecenie do zaplecza
 let terminy = [];
 let ustawienia = { stawka: 0 };
 let wybranyDzien = null;
-let miesiac = null;    // 'RRRR-MM'
+let tydzien = null;    // poniedziałek pokazywanego tygodnia, 'RRRR-MM-DD'
 
 // ---------- połączenie ----------
 async function przezSiec(dane) {
@@ -80,11 +80,11 @@ async function wczytaj() {
   ustawienia = o.ustawienia;
   $('zasada-50').textContent = opisOplaty(50);
   $('zasada-100').textContent = opisOplaty(100);
-  if (!wybranyDzien) {
+  if (!tydzien) {
     const pierwszy = terminy.find((t) => t.wolny);
     wybranyDzien = pierwszy ? kluczDnia(pierwszy.start) : null;
   }
-  miesiac ??= (wybranyDzien || kluczDnia(new Date())).slice(0, 7);
+  tydzien ??= poniedzialek(wybranyDzien || kluczDnia(new Date()));
   rysuj();
   $('stan').hidden = true;
   $('plan').hidden = false;
@@ -98,25 +98,25 @@ function wolneSlowo(n) {
   if (n === 1) return '1 wolny';
   return n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14) ? `${n} wolne` : `${n} wolnych`;
 }
+function dodajDni(klucz, ile) {
+  return new Date(Date.parse(klucz) + ile * 24 * GODZINA).toISOString().slice(0, 10);
+}
+function poniedzialek(klucz) {
+  return dodajDni(klucz, -((new Date(klucz).getUTCDay() + 6) % 7));
+}
 function rysuj() {
-  const [rok, mc] = miesiac.split('-').map(Number);
-  $('miesiac').textContent = F_MIES.format(new Date(Date.UTC(rok, mc - 1, 1)));
-  const ostatni = terminy.length ? kluczDnia(terminy.at(-1).start).slice(0, 7) : miesiac;
-  $('wstecz').disabled = miesiac <= kluczDnia(new Date()).slice(0, 7);
-  $('dalej').disabled = miesiac >= ostatni;
+  $('tydzien-tytul').textContent = F_TYDZ.formatRange(new Date(tydzien), new Date(dodajDni(tydzien, 6)));
+  $('wstecz').disabled = tydzien <= poniedzialek(kluczDnia(new Date()));
+  $('dalej').disabled = !terminy.length || tydzien >= poniedzialek(kluczDnia(terminy.at(-1).start));
 
-  const naDzien = Object.groupBy ? Object.groupBy(terminy, (t) => kluczDnia(t.start))
-    : terminy.reduce((a, t) => ((a[kluczDnia(t.start)] ??= []).push(t), a), {});
+  const naDzien = terminy.reduce((a, t) => ((a[kluczDnia(t.start)] ??= []).push(t), a), {});
   const kratki = [];
-  const przesuniecie = (new Date(Date.UTC(rok, mc - 1, 1)).getUTCDay() + 6) % 7;
-  for (let i = 0; i < przesuniecie; i++) kratki.push(document.createElement('span'));
-  const ile = new Date(Date.UTC(rok, mc, 0)).getUTCDate();
-  for (let d = 1; d <= ile; d++) {
-    const klucz = `${miesiac}-${String(d).padStart(2, '0')}`;
+  for (let i = 0; i < 7; i++) {
+    const klucz = dodajDni(tydzien, i);
     const tego = naDzien[klucz] || [];
     const wolne = tego.filter((t) => t.wolny).length;
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'dzien'; b.textContent = d;
+    b.type = 'button'; b.className = 'dzien'; b.textContent = Number(klucz.slice(8));
     b.disabled = !wolne;
     b.setAttribute('aria-pressed', klucz === wybranyDzien);
     if (tego.length) {
@@ -131,11 +131,10 @@ function rysuj() {
     };
     kratki.push(b);
   }
-  while (kratki.length % 7) kratki.push(document.createElement('span'));
   $('dni').replaceChildren(...kratki);
 
   const dnia = naDzien[wybranyDzien] || [];
-  $('dzien-tytul').textContent = wybranyDzien ? F_DZIEN.format(new Date(wybranyDzien + 'T12:00:00Z')) : 'Brak wolnych terminów';
+  $('dzien-tytul').textContent = wybranyDzien ? F_DZIEN.format(new Date(wybranyDzien + 'T12:00:00Z')) : 'Brak wolnych terminów w tym tygodniu';
   $('godziny-lista').replaceChildren(...dnia.map((t) => {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'godzina';
@@ -146,13 +145,15 @@ function rysuj() {
   }));
   if (!dnia.length) {
     const p = document.createElement('p');
-    p.textContent = 'W najbliższym czasie wszystko jest zajęte. Zajrzyj tu później.';
+    p.textContent = $('dalej').disabled ? 'Zajrzyj tu później.' : 'Sprawdź następny tydzień.';
     $('godziny-lista').append(p);
   }
 }
-function zmienMiesiac(o) {
-  const [r, m] = miesiac.split('-').map(Number);
-  miesiac = new Date(Date.UTC(r, m - 1 + o, 1)).toISOString().slice(0, 7);
+function zmienTydzien(o) {
+  tydzien = dodajDni(tydzien, 7 * o);
+  // Od razu pokaż godziny z pierwszego wolnego dnia tego tygodnia.
+  const wolny = terminy.find((t) => t.wolny && poniedzialek(kluczDnia(t.start)) === tydzien);
+  wybranyDzien = wolny ? kluczDnia(wolny.start) : null;
   rysuj();
 }
 
@@ -240,8 +241,8 @@ $('uczen').addEventListener('submit', async (e) => {
 });
 // Po zmianie nazwiska lista poprzedniej osoby znika.
 $('uczen').addEventListener('input', () => { $('moje').hidden = true; $('uczen-blad').textContent = ''; });
-$('wstecz').onclick = () => zmienMiesiac(-1);
-$('dalej').onclick = () => zmienMiesiac(1);
+$('wstecz').onclick = () => zmienTydzien(-1);
+$('dalej').onclick = () => zmienTydzien(1);
 
 (async () => {
   try {
