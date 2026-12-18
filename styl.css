@@ -75,3 +75,6 @@ dialog.ostrzezenie h2 { color: var(--margines); }
 @media (min-width: 52rem) {
   .dni > * { min-height: 5.5rem; }
 }
+@media (max-width: 30rem) {
+  .dzien small { white-space: normal; text-align: center; }
+}
