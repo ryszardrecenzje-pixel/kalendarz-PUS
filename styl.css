@@ -7,7 +7,7 @@
 body { margin: 0; background: var(--papier); color: var(--tekst); font: 400 1rem/1.5 Lexend, Verdana, sans-serif; }
 h1, h2, p, ul, dl, dd { margin: 0; padding: 0; }
 h2 { font-size: 1.25rem; font-weight: 700; line-height: 1.3; color: var(--atrament); }
-button, input { font: inherit; color: inherit; }
+button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; min-height: 2.75rem; padding: .5rem 1.1rem; border: 2px solid var(--atrament); border-radius: 4px; background: var(--atrament); color: #fff; font-weight: 500; }
 button.drugi { background: transparent; color: var(--atrament); }
 button.grozny { background: var(--margines); border-color: var(--margines); }
@@ -27,15 +27,15 @@ main { max-width: 64rem; margin: auto; padding: 1.5rem 1.25rem 4rem; display: gr
 .pole { display: grid; gap: .3rem; }
 .pole label { font-size: .9rem; font-weight: 500; }
 .pole-nazwisko { flex: 1 1 14rem; max-width: 22rem; }
-.pole input { width: 100%; min-height: 2.75rem; padding: .4rem .7rem; background: #fff; border: 2px solid var(--atrament); border-radius: 4px; }
+.pole input, .pole select { width: 100%; min-height: 2.75rem; padding: .4rem .7rem; background: #fff; border: 2px solid var(--atrament); border-radius: 4px; }
 .pole-inicjal input { width: 3.5rem; text-align: center; text-transform: uppercase; }
 .uczen .blad { flex-basis: 100%; }
 
 /* Czerwony margines jak w zeszycie */
 .moje { border-left: 3px solid var(--margines); padding-left: 1rem; }
-.moje ul { list-style: none; }
-.moje li { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; padding: .6rem 0; border-bottom: 1px solid var(--kratka); }
-.moje li:last-child { border: 0; }
+.moje ul, .lista { list-style: none; }
+.moje li, .lista li { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; padding: .6rem 0; border-bottom: 1px solid var(--kratka); }
+.moje li:last-child, .lista li:last-child { border: 0; }
 
 .plan { display: grid; gap: 2rem; }
 .nawigacja { display: flex; align-items: center; gap: .5rem; margin-bottom: .75rem; }
@@ -76,5 +76,22 @@ dialog.ostrzezenie h2 { color: var(--margines); }
   .dni > * { min-height: 5.5rem; }
 }
 @media (max-width: 30rem) {
+  .panel-gora h2 { flex-basis: 100%; }
   .dzien small { white-space: normal; text-align: center; }
 }
+
+/* PUŚ w nagłówku otwiera panel, ale wygląda jak zwykły tytuł */
+#wejscie { min-height: 0; padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; }
+#wejscie:focus-visible { outline-color: var(--zakreslacz); }
+.cichy { color: var(--cichy); font-size: .9rem; }
+.panel-gora { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+.panel-gora h2 { flex: 1 1 12rem; font-size: 1.5rem; }
+#panel-zajecia h3 { margin: 1.25rem 0 0; font-size: 1rem; color: var(--atrament); }
+#panel-zajecia .lista li { justify-content: flex-start; padding: .45rem 0; }
+#panel-zajecia .godz { min-width: 7rem; font-variant-numeric: tabular-nums; }
+#panel-zajecia strong { font-weight: 700; }
+.znacznik { background: var(--zakreslacz); padding: 0 .45rem; border-radius: 3px; font-size: .85rem; }
+#stale { margin-top: 1rem; }
+#okno-tresc { white-space: pre-line; }
+#pin-formularz .pole { margin-top: 1rem; max-width: 12rem; }
+#pin-formularz p { margin-top: .75rem; }

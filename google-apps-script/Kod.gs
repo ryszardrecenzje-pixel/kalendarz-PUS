@@ -6,6 +6,10 @@
 
 // ===================== USTAWIENIA: TO MOŻESZ ZMIENIAĆ =====================
 const USTAWIENIA = {
+  // PIN do panelu korepetytora. Wpisz go TYLKO w skrypcie na swoim koncie Google.
+  // Plik na GitHubie jest publiczny, więc tam ma zostać pusty. Puste = panel wyłączony.
+  PIN: '',
+
   // Godziny, w których uczysz. Dzień bez godzin = [].
   GODZINY: {
     poniedzialek: ['15:00-20:00'],
@@ -62,6 +66,10 @@ function obsluz_(dane) {
       case 'moje':      return { ok: true, zajecia: moje_(uczen_(dane)) };
       case 'rezerwuj':  return zBlokada_(function () { return rezerwuj_(uczen_(dane), dane.start); });
       case 'odwolaj':   return zBlokada_(function () { return odwolaj_(uczen_(dane), dane.id, dane.procent); });
+      // Panel korepetytora: wszystko za PIN-em
+      case 'panel':     return zPinem_(dane, panel_);
+      case 'dodajStale':   return zPinem_(dane, function () { return dodajStale_(dane); });
+      case 'zakonczStale': return zPinem_(dane, function () { return zakonczStale_(dane.id); });
       default:          return odmowa_('Nieznane polecenie.');
     }
   } catch (blad) {
@@ -79,7 +87,8 @@ function rezerwuj_(uczen, start) {
   }
   const termin = terminy_().filter(function (t) { return t.start === start; })[0];
   if (!termin || !termin.wolny) odmowa_('Ten termin jest już niedostępny. Wybierz inny.');
-  if (moje_(uczen).length >= USTAWIENIA.MAKS_REZERWACJI) {
+  const pojedyncze = moje_(uczen).filter(function (z) { return !z.stale; });
+  if (pojedyncze.length >= USTAWIENIA.MAKS_REZERWACJI) {
     odmowa_('Masz już ' + USTAWIENIA.MAKS_REZERWACJI + ' zaplanowanych zajęć. To najwięcej, ile można zarezerwować naraz.');
   }
 
@@ -105,7 +114,7 @@ function procentOplaty_(start, teraz) {
 
 function odwolaj_(uczen, id, procentNaEkranie) {
   const teraz = new Date();
-  const wydarzenie = wydarzeniaUcznia_(uczen).filter(function (w) { return w.getId() === id; })[0];
+  const wydarzenie = wydarzeniaUcznia_(uczen).filter(function (w) { return idTerminu_(w) === id; })[0];
   if (!wydarzenie) odmowa_('Nie znaleziono tych zajęć. Mogły się już zacząć albo zostały odwołane.');
 
   const start = new Date(wydarzenie.getStartTime().getTime());
@@ -116,14 +125,14 @@ function odwolaj_(uczen, id, procentNaEkranie) {
   }
 
   const oplata = opisOplaty_(procent);
-  if (procent === 0) {
-    wydarzenie.deleteEvent();
-  } else {
-    // Zostaje w kalendarzu jako ślad do rozliczenia; termin i tak się zwalnia.
-    wydarzenie.setTag('status', 'odwolane');
-    wydarzenie.setTitle('ODWOŁANE (' + procent + '% stawki): ' + uczen.nazwa);
-    wydarzenie.setDescription('Rezygnacja: ' + data_(teraz) + '. Do zapłaty: ' + oplata + '.');
+  if (procent > 0) {
+    // Ślad do rozliczenia; nie zajmuje terminu (patrz blokuje_).
+    const slad = kalendarz_().createEvent('ODWOŁANE (' + procent + '% stawki): ' + uczen.nazwa,
+      start, new Date(wydarzenie.getEndTime().getTime()),
+      { description: 'Rezygnacja: ' + data_(teraz) + '. Do zapłaty: ' + oplata + '.' });
+    slad.setTag('status', 'odwolane');
   }
+  wydarzenie.deleteEvent(); // przy zajęciach cotygodniowych usuwa tylko ten jeden termin
 
   const mail = mail_('Rezygnacja: ' + uczen.nazwa + ', ' + data_(start),
     uczen.nazwa + ' rezygnuje z zajęć.\n\nTermin zajęć: ' + data_(start) +
@@ -180,24 +189,168 @@ function blokuje_(w) {
   return true;
 }
 
-function wydarzeniaUcznia_(uczen) {
+/** Wszystkie przyszłe zajęcia uczniów: pojedyncze (tag) i cotygodniowe (lista stałych). */
+function zajecia_() {
   const teraz = new Date();
+  const stale = stale_();
   return kalendarz_()
-    .getEvents(teraz, new Date(teraz.getTime() + 90 * 24 * GODZINA))
-    .filter(function (w) {
-      return w.getTag('uczen') === uczen.klucz && w.getTag('status') !== 'odwolane' &&
-        w.getStartTime().getTime() > teraz.getTime();
-    });
+    .getEvents(teraz, new Date(teraz.getTime() + (USTAWIENIA.DNI_NAPRZOD + 2) * 24 * GODZINA))
+    .filter(function (w) { return w.getStartTime().getTime() > teraz.getTime() && w.getTag('status') !== 'odwolane'; })
+    .map(function (w) {
+      const s = stale[w.getId()];
+      return {
+        wydarzenie: w, stale: !!s,
+        klucz: s ? s.klucz : w.getTag('uczen'),
+        nazwa: s ? s.nazwa : w.getTitle().replace('Korepetycje: ', ''),
+      };
+    })
+    .filter(function (z) { return z.klucz; });
+}
+
+function wydarzeniaUcznia_(uczen) {
+  return zajecia_().filter(function (z) { return z.klucz === uczen.klucz; })
+    .map(function (z) { return z.wydarzenie; });
+}
+
+/** Wszystkie terminy jednej serii mają w Google to samo id, stąd dodana godzina. */
+function idTerminu_(w) {
+  return w.getId() + '|' + w.getStartTime().getTime();
 }
 
 function moje_(uczen) {
-  return wydarzeniaUcznia_(uczen).map(function (w) {
+  return zajecia_().filter(function (z) { return z.klucz === uczen.klucz; }).map(function (z) {
     return {
-      id: w.getId(),
-      start: new Date(w.getStartTime().getTime()).toISOString(),
-      koniec: new Date(w.getEndTime().getTime()).toISOString(),
+      id: idTerminu_(z.wydarzenie),
+      start: new Date(z.wydarzenie.getStartTime().getTime()).toISOString(),
+      koniec: new Date(z.wydarzenie.getEndTime().getTime()).toISOString(),
+      stale: z.stale,
     };
   });
+}
+
+// --------------------------- panel korepetytora ---------------------------
+
+/** Po 5 błędnych PIN-ach panel blokuje się na 15 minut, żeby nie dało się go zgadnąć. */
+function zPinem_(dane, zadanie) {
+  return zBlokada_(function () {
+    if (!USTAWIENIA.PIN) odmowa_('Panel jest wyłączony. Wpisz PIN w ustawieniach skryptu na koncie Google.');
+    const pamiec = CacheService.getScriptCache();
+    const bledy = Number(pamiec.get('zlePiny') || 0);
+    if (bledy >= 5) odmowa_('Za dużo błędnych prób. Spróbuj ponownie za 15 minut.');
+    if (String(dane.pin) !== String(USTAWIENIA.PIN)) {
+      pamiec.put('zlePiny', String(bledy + 1), 15 * 60);
+      if (bledy + 1 === 5) {
+        mail_('Kalendarz PUŚ: błędne próby wejścia do panelu',
+          'Ktoś 5 razy wpisał zły PIN. Panel jest zablokowany na 15 minut. Jeśli to nie Ty, zmień PIN na dłuższy.');
+      }
+      odmowa_('Błędny PIN.');
+    }
+    if (bledy) pamiec.remove('zlePiny');
+    return zadanie();
+  });
+}
+
+function panel_() {
+  const stale = stale_();
+  return {
+    ok: true,
+    zajecia: zajecia_().map(function (z) {
+      return {
+        start: new Date(z.wydarzenie.getStartTime().getTime()).toISOString(),
+        koniec: new Date(z.wydarzenie.getEndTime().getTime()).toISOString(),
+        nazwa: z.nazwa, stale: z.stale,
+      };
+    }),
+    stale: Object.keys(stale).map(function (id) {
+      return { id: id, nazwa: stale[id].nazwa, dzien: stale[id].dzien, godzina: stale[id].godzina };
+    }),
+  };
+}
+
+/** Lista zajęć cotygodniowych: id serii -> { nazwa, klucz, dzien, godzina }. */
+function stale_() {
+  const wszystkie = PropertiesService.getScriptProperties().getProperties();
+  const wynik = {};
+  Object.keys(wszystkie).forEach(function (k) {
+    if (k.indexOf('stale:') === 0) wynik[k.slice(6)] = JSON.parse(wszystkie[k]);
+  });
+  return wynik;
+}
+
+/** Cotygodniowe zajęcia bez daty końcowej. dzien: 0 = niedziela … 6 = sobota. */
+function dodajStale_(dane) {
+  const imie = String(dane.imie || '').trim();
+  if (!/^\p{L}[\p{L} '’-]{0,29}$/u.test(imie)) odmowa_('Wpisz imię ucznia.');
+  const uczen = uczen_({ nazwisko: dane.nazwisko, inicjal: imie.charAt(0) });
+  const nazwa = ladnie_(dane.nazwisko) + ' ' + ladnie_(imie);
+  const dzien = Number(dane.dzien);
+  if (!DNI[dzien] || !/^([01]\d|2[0-3]):[0-5]\d$/.test(dane.godzina)) odmowa_('Wybierz dzień i godzinę.');
+
+  // Najbliższe 8 terminów w ten dzień tygodnia
+  const teraz = new Date();
+  const dzis = Utilities.formatDate(teraz, STREFA, 'yyyy-MM-dd');
+  const terminy = [];
+  for (let i = 0; terminy.length < 8; i++) {
+    const d = new Date(Date.parse(dzis + 'T12:00:00Z') + i * 24 * GODZINA);
+    if (d.getUTCDay() !== dzien) continue;
+    const od = Utilities.parseDate(d.toISOString().slice(0, 10) + ' ' + dane.godzina, STREFA, 'yyyy-MM-dd HH:mm');
+    if (od.getTime() > teraz.getTime()) terminy.push(od.getTime());
+  }
+  const dlugosc = USTAWIENIA.DLUGOSC_MINUT * 60000;
+  const zajete = kalendarz_().getEvents(teraz, new Date(terminy[7] + dlugosc)).filter(blokuje_);
+  const kolizja = function (od) {
+    return zajete.filter(function (w) {
+      return w.getStartTime().getTime() < od + dlugosc && w.getEndTime().getTime() > od;
+    })[0];
+  };
+  const kolizje = terminy.filter(kolizja);
+  if (kolizje.length === terminy.length) odmowa_('Ten termin jest zajęty przez najbliższe 8 tygodni. Wybierz inny.');
+  if (kolizje.length && !dane.pomin) {
+    return { ok: true, kolizje: kolizje.map(function (od) {
+      return { start: new Date(od).toISOString(), co: kolizja(od).getTitle() };
+    }) };
+  }
+
+  const pierwszy = terminy.filter(function (od) { return !kolizja(od); })[0];
+  const powtarzanie = CalendarApp.newRecurrence();
+  powtarzanie.addWeeklyRule();
+  powtarzanie.setTimeZone(STREFA);
+  kolizje.filter(function (od) { return od > pierwszy; })
+    .forEach(function (od) { powtarzanie.addDateExclusion(new Date(od)); });
+  const seria = kalendarz_().createEventSeries('Korepetycje: ' + nazwa, new Date(pierwszy), new Date(pierwszy + dlugosc),
+    powtarzanie, { description: 'Stałe zajęcia co tydzień. Dodane w panelu Kalendarza PUŚ.' });
+  PropertiesService.getScriptProperties().setProperty('stale:' + seria.getId(), JSON.stringify(
+    { nazwa: nazwa, klucz: uczen.klucz, dzien: dzien, godzina: dane.godzina, od: pierwszy }));
+  return { ok: true, nazwa: nazwa, start: new Date(pierwszy).toISOString() };
+}
+
+/** Kończy serię od teraz. Zajęcia, które już były, zostają w kalendarzu. */
+function zakonczStale_(id) {
+  const wpis = stale_()[id];
+  if (!wpis) odmowa_('Te stałe zajęcia są już zakończone.');
+  const seria = kalendarz_().getEventSeriesById(id);
+  const teraz = new Date();
+  if (seria && wpis.od > teraz.getTime()) {
+    seria.deleteEventSeries();
+  } else if (seria) {
+    const odbyte = kalendarz_().getEvents(new Date(wpis.od), teraz)
+      .filter(function (w) { return w.getId() === id; })
+      .map(function (w) { return w.getStartTime().getTime(); });
+    const powtarzanie = CalendarApp.newRecurrence();
+    powtarzanie.addWeeklyRule().until(teraz);
+    powtarzanie.setTimeZone(STREFA);
+    // Odwołane tygodnie nie mogą wrócić do kalendarza.
+    const pierwszyDzien = Utilities.formatDate(new Date(wpis.od), STREFA, 'yyyy-MM-dd');
+    for (let i = 0; ; i++) {
+      const dzien = new Date(Date.parse(pierwszyDzien + 'T12:00:00Z') + i * 7 * 24 * GODZINA).toISOString().slice(0, 10);
+      const od = Utilities.parseDate(dzien + ' ' + wpis.godzina, STREFA, 'yyyy-MM-dd HH:mm');
+      if (od.getTime() > teraz.getTime()) break;
+      if (odbyte.indexOf(od.getTime()) < 0) powtarzanie.addDateExclusion(od);
+    }
+    seria.setRecurrence(powtarzanie, new Date(wpis.od), new Date(wpis.od + USTAWIENIA.DLUGOSC_MINUT * 60000));
+  }
+  PropertiesService.getScriptProperties().deleteProperty('stale:' + id);
+  return { ok: true };
 }
 
 // -------------------------------- pomocnicze ------------------------------
@@ -207,10 +360,13 @@ function uczen_(dane) {
   const inicjal = String(dane.inicjal || '').trim().toLocaleUpperCase('pl');
   if (!/^\p{L}[\p{L} '’-]{1,39}$/u.test(nazwisko)) odmowa_('Wpisz nazwisko (same litery).');
   if (!/^\p{L}$/u.test(inicjal)) odmowa_('Wpisz pierwszą literę imienia.');
-  const ladne = nazwisko.toLocaleLowerCase('pl').replace(/(^|[ '’-])(\p{L})/gu, function (_, przed, litera) {
-    return przed + litera.toLocaleUpperCase('pl');
-  });
-  return { nazwa: ladne + ' ' + inicjal + '.', klucz: klucz_(nazwisko + ' ' + inicjal) };
+  return { nazwa: ladnie_(nazwisko) + ' ' + inicjal + '.', klucz: klucz_(nazwisko + ' ' + inicjal) };
+}
+
+/** „nowak-kos” -> „Nowak-Kos” */
+function ladnie_(tekst) {
+  return String(tekst).trim().replace(/\s+/g, ' ').toLocaleLowerCase('pl')
+    .replace(/(^|[ '’-])(\p{L})/gu, function (_, przed, litera) { return przed + litera.toLocaleUpperCase('pl'); });
 }
 
 /** „Wójcik A.” i „wojcik a” to ta sama osoba. */

@@ -10,16 +10,16 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="styl.css?v=2">
+<link rel="stylesheet" href="styl.css?v=3">
 </head>
 <body>
 <p id="baner" class="baner" hidden>Tryb pokazowy. Rezerwacje nie są nigdzie zapisywane.</p>
 <header>
-  <h1>Kalendarz PUŚ</h1>
-  <p>Zarezerwuj korepetycje albo odwołaj zaplanowane zajęcia.</p>
+  <h1>Kalendarz <button type="button" id="wejscie" aria-label="PUŚ, panel korepetytora">PUŚ</button></h1>
+  <p id="podtytul">Zarezerwuj korepetycje albo odwołaj zaplanowane zajęcia.</p>
 </header>
 
-<main>
+<main id="widok-ucznia">
   <form id="uczen" class="uczen" novalidate>
     <div class="pole pole-nazwisko">
       <label for="nazwisko">Nazwisko</label>
@@ -66,6 +66,47 @@
   </section>
 </main>
 
+<main id="panel" hidden>
+  <div class="panel-gora">
+    <h2>Panel korepetytora</h2>
+    <button type="button" id="panel-odswiez" class="drugi">Odśwież</button>
+    <button type="button" id="panel-wyjdz" class="drugi">Wyjdź</button>
+  </div>
+  <p id="panel-blad" class="blad" role="alert"></p>
+  <section>
+    <h2>Zapisani uczniowie</h2>
+    <p class="cichy">Najbliższe 30 dni</p>
+    <div id="panel-zajecia"></div>
+  </section>
+  <section>
+    <h2>Stałe zajęcia co tydzień</h2>
+    <ul id="panel-stale" class="lista"></ul>
+    <form id="stale" class="uczen" novalidate>
+      <div class="pole pole-nazwisko"><label for="s-nazwisko">Nazwisko ucznia</label><input id="s-nazwisko" maxlength="40" autocomplete="off"></div>
+      <div class="pole"><label for="s-imie">Imię</label><input id="s-imie" maxlength="30" autocomplete="off"></div>
+      <div class="pole"><label for="s-dzien">Dzień</label>
+        <select id="s-dzien">
+          <option value="1">poniedziałek</option><option value="2">wtorek</option><option value="3">środa</option>
+          <option value="4">czwartek</option><option value="5">piątek</option><option value="6">sobota</option><option value="0">niedziela</option>
+        </select></div>
+      <div class="pole"><label for="s-godzina">Godzina</label><input id="s-godzina" type="time" value="17:00"></div>
+      <button>Dodaj co tydzień</button>
+      <p id="stale-blad" class="blad" role="alert"></p>
+    </form>
+  </section>
+</main>
+
+<dialog id="okno-pin" aria-labelledby="pin-tytul">
+  <form id="pin-formularz">
+    <h2 id="pin-tytul">Panel korepetytora</h2>
+    <div class="pole"><label for="pin">PIN</label>
+      <input id="pin" type="password" inputmode="numeric" maxlength="12" autocomplete="off"></div>
+    <p id="pin-pokaz" class="cichy" hidden>W trybie pokazowym działa dowolny PIN z 4 cyfr.</p>
+    <p id="pin-blad" class="blad" role="alert"></p>
+    <div class="okno-przyciski"><button>Wejdź</button><button type="button" id="pin-wroc" class="drugi">Wróć</button></div>
+  </form>
+</dialog>
+
 <dialog id="okno" aria-labelledby="okno-tytul">
   <h2 id="okno-tytul"></h2>
   <p id="okno-termin" class="okno-termin"></p>
@@ -77,8 +118,8 @@
   </div>
 </dialog>
 
-<script src="config.js?v=2"></script>
-<script src="pokaz.js?v=2"></script>
-<script src="aplikacja.js?v=2"></script>
+<script src="config.js?v=3"></script>
+<script src="pokaz.js?v=3"></script>
+<script src="aplikacja.js?v=3"></script>
 </body>
 </html>

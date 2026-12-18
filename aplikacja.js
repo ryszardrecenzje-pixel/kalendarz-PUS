@@ -27,7 +27,7 @@ async function przezSiec(dane) {
     });
     odpowiedz = await r.json();
   } catch {
-    throw new Error('Brak odpowiedzi z kalendarza. Sprawdź internet, potem kliknij „Pokaż moje zajęcia”, żeby zobaczyć, co zostało zapisane.');
+    throw new Error('Brak odpowiedzi z kalendarza. Sprawdź internet, potem odśwież stronę, żeby zobaczyć, co zostało zapisane.');
   }
   return odpowiedz;
 }
@@ -58,6 +58,7 @@ async function pokazMoje(u) {
     const li = document.createElement('li');
     const opis = document.createElement('span');
     opis.textContent = pelny(z);
+    if (z.stale) opis.append(' ', znacznik());
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'drugi'; b.textContent = 'Odwołaj';
     b.setAttribute('aria-label', `Odwołaj zajęcia: ${pelny(z)}`);
@@ -71,6 +72,12 @@ async function pokazMoje(u) {
     lista.append(li);
   }
   $('moje').hidden = false;
+}
+
+function znacznik() {
+  const s = document.createElement('span');
+  s.className = 'znacznik'; s.textContent = 'co tydzień';
+  return s;
 }
 
 // ---------- kalendarz ----------
@@ -171,7 +178,7 @@ const doZaplaty = (p) => opisOplaty(p).replace('połowa stawki', 'połowę stawk
 // ---------- okno ----------
 const okno = $('okno');
 let zajete = false;
-function pokazOkno({ tytul, termin, tresc, tak, nie, ostrzezenie, akcja }) {
+function pokazOkno({ tytul, termin, tresc, tak, nie, ostrzezenie, akcja, poBledzie = () => odswiez(uczen()) }) {
   $('okno-tytul').textContent = tytul;
   $('okno-termin').textContent = termin;
   $('okno-tresc').textContent = tresc;
@@ -186,7 +193,7 @@ function pokazOkno({ tytul, termin, tresc, tak, nie, ostrzezenie, akcja }) {
     try { await akcja(); } catch (e) {
       $('okno-blad').textContent = e.message;
       t.hidden = true; n.textContent = 'Zamknij';
-      odswiez(uczen());
+      poBledzie();
     } finally { zajete = t.disabled = n.disabled = false; }
   };
   if (!okno.open) okno.showModal();
@@ -213,8 +220,8 @@ function oknoOdwolania(u, z) {
   const p = procentOplaty(z.start);
   pokazOkno({
     tytul: p ? 'Uwaga, rezygnacja jest płatna' : 'Odwołać zajęcia?', termin: pelny(z), ostrzezenie: !!p,
-    tresc: p ? `Do zajęć zostało mniej niż ${p === 50 ? 12 : 6} godzin. Jeśli je odwołasz, musisz zapłacić ${doZaplaty(p)} za zajęcia.`
-      : 'Do zajęć zostało co najmniej 12 godzin, więc nic nie płacisz.',
+    tresc: (z.stale ? 'Odwołujesz tylko ten jeden termin. Kolejne tygodnie zostają. ' : '') + (p ? `Do zajęć zostało mniej niż ${p === 50 ? 12 : 6} godzin. Jeśli je odwołasz, musisz zapłacić ${doZaplaty(p)} za zajęcia.`
+      : 'Do zajęć zostało co najmniej 12 godzin, więc nic nie płacisz.'),
     tak: p ? 'Odwołaj i zapłacę' : 'Odwołaj zajęcia', nie: 'Zostaw zajęcia',
     akcja: async () => {
       const o = await zapytaj({ akcja: 'odwolaj', ...u, id: z.id, procent: p });
@@ -228,6 +235,140 @@ function oknoOdwolania(u, z) {
     },
   });
 }
+
+// ---------- panel korepetytora ----------
+const DNI_TYG = ['niedziela', 'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota'];
+let pin = null; // tylko w pamięci, znika po wyjściu lub odświeżeniu strony
+
+function rysujPanel({ zajecia, stale }) {
+  const dni = [];
+  let poprzedni = null;
+  for (const z of zajecia) {
+    const klucz = kluczDnia(z.start);
+    if (klucz !== poprzedni) {
+      const h = document.createElement('h3');
+      h.textContent = F_DZIEN.format(new Date(z.start));
+      const ul = document.createElement('ul');
+      ul.className = 'lista';
+      dni.push(h, ul);
+      poprzedni = klucz;
+    }
+    const li = document.createElement('li');
+    const g = document.createElement('span');
+    g.className = 'godz'; g.textContent = zakres(z);
+    const kto = document.createElement('strong');
+    kto.textContent = z.nazwa;
+    li.append(g, kto);
+    if (z.stale) li.append(znacznik());
+    dni.at(-1).append(li);
+  }
+  if (!dni.length) {
+    const p = document.createElement('p');
+    p.textContent = 'Nikt nie jest jeszcze zapisany.';
+    dni.push(p);
+  }
+  $('panel-zajecia').replaceChildren(...dni);
+
+  stale.sort((a, b) => (a.dzien + 6) % 7 - (b.dzien + 6) % 7 || a.godzina.localeCompare(b.godzina));
+  $('panel-stale').replaceChildren(...stale.map((s) => {
+    const opis = `${s.nazwa}: ${DNI_TYG[s.dzien]}, ${s.godzina}`;
+    const li = document.createElement('li');
+    const t = document.createElement('span');
+    t.textContent = opis;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'drugi'; b.textContent = 'Zakończ';
+    b.setAttribute('aria-label', `Zakończ stałe zajęcia: ${opis}`);
+    b.onclick = () => pokazOkno({
+      tytul: 'Zakończyć stałe zajęcia?', termin: opis, ostrzezenie: true,
+      tresc: 'Wszystkie przyszłe terminy znikną z kalendarza i znowu będą wolne.',
+      tak: 'Zakończ zajęcia', nie: 'Zostaw', poBledzie: odswiezPanel,
+      akcja: async () => {
+        await zapytaj({ akcja: 'zakonczStale', pin, id: s.id });
+        pokazOkno({ tytul: 'Stałe zajęcia zakończone', termin: opis, tresc: '', nie: 'Gotowe' });
+        odswiezPanel();
+      },
+    });
+    li.append(t, b);
+    return li;
+  }));
+}
+async function odswiezPanel() {
+  $('panel-blad').textContent = '';
+  try {
+    const o = await zapytaj({ akcja: 'panel', pin });
+    if (pin) rysujPanel(o);
+  } catch (e) { $('panel-blad').textContent = e.message; }
+}
+function pokazWidok(panel) {
+  $('panel').hidden = !panel;
+  $('widok-ucznia').hidden = panel;
+  $('podtytul').hidden = panel;
+  scrollTo(0, 0);
+}
+
+$('wejscie').onclick = () => {
+  if (pin || !polacz) return;
+  $('pin').value = ''; $('pin-blad').textContent = '';
+  $('pin-pokaz').hidden = !!window.ADRES_ZAPLECZA;
+  $('okno-pin').showModal();
+};
+$('pin-wroc').onclick = () => $('okno-pin').close();
+$('pin-formularz').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const b = e.target.querySelector('button');
+  const wpisany = $('pin').value.trim();
+  b.disabled = true; $('pin-blad').textContent = '';
+  try {
+    const o = await zapytaj({ akcja: 'panel', pin: wpisany });
+    if (!$('okno-pin').open) return; // zamknięte w trakcie sprawdzania
+    pin = wpisany;
+    $('okno-pin').close();
+    rysujPanel(o);
+    pokazWidok(true);
+  } catch (blad) {
+    $('pin-blad').textContent = blad.message;
+    $('pin').select();
+  } finally { b.disabled = false; }
+});
+$('panel-odswiez').onclick = odswiezPanel;
+$('panel-wyjdz').onclick = () => {
+  pin = null;
+  $('panel-zajecia').replaceChildren(); $('panel-stale').replaceChildren();
+  $('moje').hidden = true;
+  pokazWidok(false);
+  odswiez();
+};
+
+async function dodajStale(dane) {
+  const o = await zapytaj({ akcja: 'dodajStale', pin, ...dane });
+  const kiedy = `${DNI_TYG[dane.dzien]}, ${dane.godzina}`;
+  if (o.kolizje) {
+    pokazOkno({
+      tytul: 'Część terminów jest zajęta', termin: kiedy, ostrzezenie: true,
+      tresc: 'W tych dniach masz już coś w kalendarzu:\n' + o.kolizje.map((k) => `${F_DZIEN.format(new Date(k.start))}: ${k.co}`).join('\n'),
+      tak: 'Dodaj bez tych dni', nie: 'Wróć', poBledzie: odswiezPanel,
+      akcja: () => dodajStale({ ...dane, pomin: true }),
+    });
+    return;
+  }
+  $('s-nazwisko').value = $('s-imie').value = '';
+  pokazOkno({
+    tytul: 'Stałe zajęcia dodane', termin: `${o.nazwa}: ${kiedy}`,
+    tresc: `Co tydzień, pierwszy raz: ${F_DZIEN.format(new Date(o.start))}.`, nie: 'Gotowe',
+  });
+  odswiezPanel();
+}
+$('stale').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const b = e.target.querySelector('button');
+  b.disabled = true; $('stale-blad').textContent = '';
+  try {
+    await dodajStale({
+      nazwisko: $('s-nazwisko').value, imie: $('s-imie').value,
+      dzien: Number($('s-dzien').value), godzina: $('s-godzina').value,
+    });
+  } catch (blad) { $('stale-blad').textContent = blad.message; } finally { b.disabled = false; }
+});
 
 // ---------- start ----------
 $('uczen').addEventListener('submit', async (e) => {
