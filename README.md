@@ -1,0 +1,41 @@
+# Kalendarz PUŚ
+
+Strona, na której uczniowie sami rezerwują i odwołują korepetycje. Terminy trafiają do Twojego Kalendarza Google, a o każdej rezerwacji i rezygnacji dostajesz maila.
+
+Adres strony: https://ryszardrecenzje-pixel.github.io/kalendarz-PUS/
+
+Dopóki nie połączysz jej z Google, działa w trybie pokazowym (żółty pasek u góry) i nic nie zapisuje.
+
+## Połączenie z Kalendarzem Google (około 10 minut, raz)
+
+1. Zaloguj się na konto Google, którego kalendarza używasz, i wejdź na https://script.google.com. Kliknij **Nowy projekt**.
+2. Usuń to, co jest w edytorze, i wklej całą zawartość pliku [`google-apps-script/Kod.gs`](google-apps-script/Kod.gs).
+3. Na górze kodu ustaw swoje godziny pracy (`GODZINY`) i cenę (`STAWKA_ZL`). Zapisz (Ctrl+S).
+4. Wybierz u góry funkcję **testuj** i kliknij **Uruchom**. Google poprosi o zgodę na dostęp do kalendarza i wysyłanie maili. Pojawi się ostrzeżenie o niezweryfikowanej aplikacji, bo to Twój prywatny skrypt: **Zaawansowane**, potem **Przejdź do…**. Po chwili dostaniesz maila próbnego.
+5. Kliknij **Wdróż**, **Nowe wdrożenie**, typ **Aplikacja internetowa**. Ustaw:
+   - Wykonaj jako: **Ja**
+   - Kto ma dostęp: **Każdy** (nie „Każdy, kto ma konto Google”)
+6. Skopiuj adres kończący się na `/exec` i wklej go w pliku [`config.js`](config.js) między apostrofy. Zapisz zmianę na GitHubie. Po 1–2 minutach żółty pasek zniknie.
+
+**Po każdej zmianie w skrypcie:** Wdróż, Zarządzaj wdrożeniami, ołówek, Wersja: **Nowa wersja**, Wdróż. Adres zostaje ten sam.
+
+## Jak to działa
+
+- Wolne godziny to Twoje `GODZINY` minus wszystko, co już masz w Kalendarzu Google. Żeby zablokować termin, dodaj w nim zwykłe wydarzenie.
+- Wydarzenie całodniowe blokuje dzień tylko wtedy, gdy ma w nazwie „urlop”, „wolne”, „nieobecność” lub „zajęte”.
+- Zajęcia możesz przesunąć w Kalendarzu Google. Uczeń zobaczy nową godzinę.
+- Uczniowie nie widzą nazwisk innych osób, tylko że termin jest zajęty.
+
+| Rezygnacja | Opłata |
+|---|---|
+| 12 godzin lub więcej przed zajęciami | brak |
+| mniej niż 12 godzin | połowa stawki |
+| mniej niż 6 godzin | cała stawka |
+
+Płatna rezygnacja zostaje w kalendarzu jako „ODWOŁANE (50% stawki): Kowalski J.”, żebyś pamiętał o rozliczeniu. Termin jest znowu wolny dla innych. Strona nie pobiera pieniędzy, tylko informuje o opłacie.
+
+## Warto wiedzieć
+
+- Nie ma haseł. Kto zna nazwisko i pierwszą literę imienia ucznia, może zobaczyć i odwołać jego zajęcia.
+- Dwie osoby z tym samym nazwiskiem i literą (np. rodzeństwo) są dla strony jedną osobą. Jedna z nich może dopisać coś do nazwiska, np. „Kowalski Jan”.
+- Listę osób, które mogą rezerwować, ustawisz w `UCZNIOWIE` w skrypcie. Skrypt trzymasz na swoim koncie Google, więc nie wpisuj nazwisk do pliku na GitHubie, bo jest publiczny.

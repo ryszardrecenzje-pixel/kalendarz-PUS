@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#22357f">
+<title>Kalendarz PUŚ: rezerwacja korepetycji</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%2322357f'/%3E%3Cpath d='M8 17l5 5 11-12' fill='none' stroke='%23ffe066' stroke-width='4'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="styl.css">
+</head>
+<body>
+<p id="baner" class="baner" hidden>Tryb pokazowy. Rezerwacje nie są nigdzie zapisywane.</p>
+<header>
+  <h1>Kalendarz PUŚ</h1>
+  <p>Zarezerwuj korepetycje albo odwołaj zaplanowane zajęcia.</p>
+</header>
+
+<main>
+  <form id="uczen" class="uczen" novalidate>
+    <div class="pole pole-nazwisko">
+      <label for="nazwisko">Nazwisko</label>
+      <input id="nazwisko" autocomplete="family-name" maxlength="40" required>
+    </div>
+    <div class="pole pole-inicjal">
+      <label for="inicjal">Pierwsza litera imienia</label>
+      <input id="inicjal" autocomplete="off" autocapitalize="characters" maxlength="1" required>
+    </div>
+    <button class="drugi">Pokaż moje zajęcia</button>
+    <p id="uczen-blad" class="blad" role="alert"></p>
+  </form>
+
+  <section id="moje" class="moje" aria-live="polite" hidden>
+    <h2>Twoje zajęcia</h2>
+    <ul id="moje-lista"></ul>
+  </section>
+
+  <p id="stan" class="stan" role="status">Wczytuję terminy…</p>
+
+  <div id="plan" class="plan" hidden>
+    <section aria-labelledby="miesiac">
+      <div class="nawigacja">
+        <h2 id="miesiac"></h2>
+        <button type="button" id="wstecz" aria-label="Poprzedni miesiąc">‹</button>
+        <button type="button" id="dalej" aria-label="Następny miesiąc">›</button>
+      </div>
+      <div class="tydzien" aria-hidden="true"><span>pn</span><span>wt</span><span>śr</span><span>cz</span><span>pt</span><span>so</span><span>nd</span></div>
+      <div id="dni" class="dni"></div>
+    </section>
+    <section class="godziny" aria-live="polite">
+      <h2 id="dzien-tytul"></h2>
+      <div id="godziny-lista"></div>
+    </section>
+  </div>
+
+  <section class="zasady">
+    <h2>Zasady rezygnacji</h2>
+    <dl>
+      <div><dt>12 godzin lub więcej przed zajęciami</dt><dd>bez opłaty</dd></div>
+      <div><dt>mniej niż 12 godzin</dt><dd id="zasada-50">połowa stawki</dd></div>
+      <div><dt>mniej niż 6 godzin</dt><dd id="zasada-100">cała stawka</dd></div>
+    </dl>
+  </section>
+</main>
+
+<dialog id="okno" aria-labelledby="okno-tytul">
+  <h2 id="okno-tytul"></h2>
+  <p id="okno-termin" class="okno-termin"></p>
+  <p id="okno-tresc"></p>
+  <p id="okno-blad" class="blad" role="alert"></p>
+  <div class="okno-przyciski">
+    <button type="button" id="okno-tak"></button>
+    <button type="button" id="okno-nie" class="drugi"></button>
+  </div>
+</dialog>
+
+<script src="config.js"></script>
+<script src="pokaz.js"></script>
+<script src="aplikacja.js"></script>
+</body>
+</html>
