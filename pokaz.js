@@ -72,7 +72,7 @@ window.uruchomPokaz = async function () {
   };
 
   const wlasciwosci = {}, pamiec = {};
-  const kod = (await (await fetch('google-apps-script/Kod.gs?v=3')).text()).replace("PIN: ''", "PIN: 'pokaz'");
+  const kod = (await (await fetch('google-apps-script/Kod.gs?v=4')).text()).replace("PIN: ''", "PIN: 'pokaz'");
   const obsluz = new Function('CalendarApp', 'MailApp', 'Session', 'LockService', 'Utilities', 'PropertiesService', 'CacheService',
     kod + '\nreturn obsluz_;')(
     { getDefaultCalendar: () => kalendarz, newRecurrence },
@@ -89,7 +89,7 @@ window.uruchomPokaz = async function () {
     }) });
 
   // Kilka zajętych terminów, żeby było widać, jak wyglądają.
-  obsluz({ akcja: 'terminy' }).terminy.filter((_, i) => i % 7 === 3)
+  obsluz({ akcja: 'terminy' }).terminy.filter((_, i) => (i * 7) % 11 < 3)
     .forEach((t) => utworz('Zajęte', new Date(t.start), new Date(t.koniec)));
 
   window.pokaz = { wydarzenia, maile, utworz };

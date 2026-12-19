@@ -6,6 +6,7 @@ const fmt = (opcje) => new Intl.DateTimeFormat('pl-PL', { timeZone: STREFA, ...o
 const F_GODZ = fmt({ hour: '2-digit', minute: '2-digit' });
 const F_DZIEN = fmt({ weekday: 'long', day: 'numeric', month: 'long' });
 const F_TYDZ = new Intl.DateTimeFormat('pl-PL', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
+const F_SKROT = new Intl.DateTimeFormat('pl-PL', { timeZone: 'UTC', weekday: 'short' });
 const F_KLUCZ = new Intl.DateTimeFormat('sv-SE', { timeZone: STREFA }); // RRRR-MM-DD
 const kluczDnia = (iso) => F_KLUCZ.format(new Date(iso));
 const zakres = (t) => `${F_GODZ.format(new Date(t.start))}–${F_GODZ.format(new Date(t.koniec))}`;
@@ -14,7 +15,6 @@ const pelny = (t) => `${F_DZIEN.format(new Date(t.start))}, ${zakres(t)}`;
 let polacz;            // funkcja wysyłająca polecenie do zaplecza
 let terminy = [];
 let ustawienia = { stawka: 0 };
-let wybranyDzien = null;
 let tydzien = null;    // poniedziałek pokazywanego tygodnia, 'RRRR-MM-DD'
 
 // ---------- połączenie ----------
@@ -87,11 +87,8 @@ async function wczytaj() {
   ustawienia = o.ustawienia;
   $('zasada-50').textContent = opisOplaty(50);
   $('zasada-100').textContent = opisOplaty(100);
-  if (!tydzien) {
-    const pierwszy = terminy.find((t) => t.wolny);
-    wybranyDzien = pierwszy ? kluczDnia(pierwszy.start) : null;
-  }
-  tydzien ??= poniedzialek(wybranyDzien || kluczDnia(new Date()));
+  // Zacznij od tygodnia z najbliższym wolnym terminem.
+  tydzien ??= poniedzialek(kluczDnia(terminy.find((t) => t.wolny)?.start ?? new Date()));
   rysuj();
   $('stan').hidden = true;
   $('plan').hidden = false;
@@ -101,10 +98,6 @@ async function odswiez(u) {
 }
 function pokazStan(tekst) { $('stan').textContent = tekst; $('stan').hidden = false; }
 
-function wolneSlowo(n) {
-  if (n === 1) return '1 wolny';
-  return n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14) ? `${n} wolne` : `${n} wolnych`;
-}
 function dodajDni(klucz, ile) {
   return new Date(Date.parse(klucz) + ile * 24 * GODZINA).toISOString().slice(0, 10);
 }
@@ -116,51 +109,44 @@ function rysuj() {
   $('wstecz').disabled = tydzien <= poniedzialek(kluczDnia(new Date()));
   $('dalej').disabled = !terminy.length || tydzien >= poniedzialek(kluczDnia(terminy.at(-1).start));
 
-  const naDzien = terminy.reduce((a, t) => ((a[kluczDnia(t.start)] ??= []).push(t), a), {});
-  const kratki = [];
-  for (let i = 0; i < 7; i++) {
-    const klucz = dodajDni(tydzien, i);
-    const tego = naDzien[klucz] || [];
-    const wolne = tego.filter((t) => t.wolny).length;
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'dzien'; b.textContent = Number(klucz.slice(8));
-    b.disabled = !wolne;
-    b.setAttribute('aria-pressed', klucz === wybranyDzien);
-    if (tego.length) {
-      const s = document.createElement('small');
-      s.textContent = wolne ? wolneSlowo(wolne) : 'brak';
-      b.append(' ', s);
-    }
-    b.onclick = () => {
-      wybranyDzien = klucz; rysuj();
-      document.querySelector('.dzien[aria-pressed=true]').focus({ preventScroll: true });
-      if (innerWidth < 832) document.querySelector('.godziny').scrollIntoView({ block: 'nearest' });
-    };
-    kratki.push(b);
-  }
-  $('dni').replaceChildren(...kratki);
-
-  const dnia = naDzien[wybranyDzien] || [];
-  $('dzien-tytul').textContent = wybranyDzien ? F_DZIEN.format(new Date(wybranyDzien + 'T12:00:00Z')) : 'Brak wolnych terminów w tym tygodniu';
-  $('godziny-lista').replaceChildren(...dnia.map((t) => {
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'godzina';
-    b.textContent = t.wolny ? zakres(t) : `${F_GODZ.format(new Date(t.start))} zajęte`;
-    b.disabled = !t.wolny;
-    b.onclick = () => { const u = uczen(); if (u) oknoRezerwacji(u, t); };
-    return b;
+  const dni = Array.from({ length: 7 }, (_, i) => dodajDni(tydzien, i));
+  const dzis = kluczDnia(new Date());
+  $('siatka-dni').replaceChildren(document.createElement('td'), ...dni.map((d) => {
+    const th = document.createElement('th');
+    th.scope = 'col';
+    const nr = document.createElement('b');
+    nr.textContent = Number(d.slice(8));
+    th.append(F_SKROT.format(new Date(d)), nr);
+    if (d === dzis) { th.className = 'dzis'; th.setAttribute('aria-current', 'date'); }
+    return th;
   }));
-  if (!dnia.length) {
-    const p = document.createElement('p');
-    p.textContent = $('dalej').disabled ? 'Zajrzyj tu później.' : 'Sprawdź następny tydzień.';
-    $('godziny-lista').append(p);
-  }
+
+  const wg = new Map(terminy.map((t) => [`${kluczDnia(t.start)} ${F_GODZ.format(new Date(t.start))}`, t]));
+  const godziny = [...new Set(terminy.map((t) => F_GODZ.format(new Date(t.start))))].sort();
+  $('siatka-godziny').replaceChildren(...godziny.map((g) => {
+    const tr = document.createElement('tr');
+    const th = document.createElement('th');
+    th.scope = 'row'; th.textContent = g;
+    tr.append(th, ...dni.map((d) => {
+      const td = document.createElement('td');
+      const t = wg.get(`${d} ${g}`);
+      if (t?.wolny) {
+        td.className = 'wolny';
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = 'wolne';
+        b.setAttribute('aria-label', `Zarezerwuj: ${pelny(t)}`);
+        b.onclick = () => { const u = uczen(); if (u) oknoRezerwacji(u, t); };
+        td.append(b);
+      } else if (t?.zajety) {
+        td.className = 'zajety'; td.textContent = 'zajęte';
+      }
+      return td; // szare puste pole: minęło, za późno na zapis albo dzień bez zajęć
+    }));
+    return tr;
+  }));
 }
 function zmienTydzien(o) {
   tydzien = dodajDni(tydzien, 7 * o);
-  // Od razu pokaż godziny z pierwszego wolnego dnia tego tygodnia.
-  const wolny = terminy.find((t) => t.wolny && poniedzialek(kluczDnia(t.start)) === tydzien);
-  wybranyDzien = wolny ? kluczDnia(wolny.start) : null;
   rysuj();
 }
 

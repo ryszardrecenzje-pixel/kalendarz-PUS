@@ -18,10 +18,10 @@ button:disabled { cursor: default; opacity: .55; }
 .baner { background: var(--zakreslacz); padding: .5rem 1rem; text-align: center; font-size: .9rem; }
 
 /* Okładka zeszytu */
-header { background: var(--atrament); color: #fff; padding: 2rem max(1.25rem, calc((100vw - 64rem) / 2 + 1.25rem)); }
+header { background: var(--atrament); color: #fff; padding: 2rem max(1.25rem, calc((100vw - 76rem) / 2 + 1.25rem)); }
 h1 { font-size: clamp(2rem, 7vw, 3.25rem); font-weight: 700; line-height: 1.1; letter-spacing: -.02em; }
 header p { margin-top: .5rem; }
-main { max-width: 64rem; margin: auto; padding: 1.5rem 1.25rem 4rem; display: grid; gap: 2rem; }
+main { max-width: 76rem; margin: auto; padding: 1.5rem 1.25rem 4rem; display: grid; gap: 2rem; }
 
 .uczen { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; }
 .pole { display: grid; gap: .3rem; }
@@ -37,28 +37,22 @@ main { max-width: 64rem; margin: auto; padding: 1.5rem 1.25rem 4rem; display: gr
 .moje li, .lista li { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; padding: .6rem 0; border-bottom: 1px solid var(--kratka); }
 .moje li:last-child, .lista li:last-child { border: 0; }
 
-.plan { display: grid; gap: 2rem; }
-.nawigacja { display: flex; align-items: center; gap: .5rem; margin-bottom: .75rem; }
-.nawigacja h2 { flex: 1; }
-.nawigacja button { width: 2.75rem; padding: 0; font-size: 1.5rem; line-height: 1; background: none; color: var(--atrament); }
-.tydzien, .dni { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.tydzien span { text-align: center; font-size: .85rem; color: var(--cichy); padding-bottom: .3rem; }
-/* Papier w kratkę: dni są kratkami */
-.dni { border-top: 1px solid var(--kratka); border-left: 1px solid var(--kratka); }
-.dni > * { min-height: 4rem; border: 0; border-right: 1px solid var(--kratka); border-bottom: 1px solid var(--kratka); border-radius: 0; padding: .35rem .2rem; }
-.dzien { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; background: #fff; color: var(--tekst); font-size: 1.1rem; line-height: 1.2; }
-.dzien small { font-size: .68rem; white-space: nowrap; letter-spacing: -.02em; font-weight: 400; color: var(--atrament); }
-.dzien:disabled { opacity: 1; background: transparent; color: #7b84a0; font-weight: 400; }
-.dzien:disabled small { color: #69728f; }
-.dzien:not(:disabled):hover { background: #edf2fc; }
-.dzien[aria-pressed=true], .dzien[aria-pressed=true]:hover { background: var(--zakreslacz); font-weight: 700; }
-.dzien:focus-visible { position: relative; z-index: 1; }
+.nawigacja { display: flex; align-items: center; gap: .5rem; margin-bottom: .5rem; }
+.nawigacja h2 { flex: 1; font-size: clamp(1.25rem, 3vw, 1.75rem); }
+.nawigacja button { width: 3rem; min-height: 3rem; padding: 0; font-size: 1.75rem; line-height: 1; background: none; color: var(--atrament); }
 
-#godziny-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: .6rem; margin-top: .75rem; }
-.godzina { background: #fff; color: var(--atrament); }
-.godzina:not(:disabled):hover { background: var(--zakreslacz); }
-.godzina:disabled { border: 2px dashed var(--kratka); background: none; color: #69728f; opacity: 1; font-weight: 400; }
-#godziny-lista p { grid-column: 1 / -1; color: var(--cichy); }
+/* Plan lekcji: dni w kolumnach, godziny w wierszach */
+.siatka { width: 100%; margin-top: .75rem; table-layout: fixed; border-collapse: separate; border-spacing: 3px; }
+.siatka thead th { position: sticky; top: 0; z-index: 1; background: var(--papier); padding: .4rem 0; font-weight: 500; line-height: 1.2; color: var(--atrament); }
+.siatka thead td { width: 4rem; height: auto; background: none; }
+.siatka thead b { display: block; font-size: 1.4rem; font-weight: 700; }
+.siatka thead .dzis { background: var(--zakreslacz); border-radius: 4px; }
+.siatka tbody th { padding-right: .5rem; text-align: right; font-weight: 500; color: var(--cichy); font-variant-numeric: tabular-nums; }
+.siatka td { height: 3.25rem; padding: 0; text-align: center; border-radius: 4px; background: #edf0f7; color: #5d6683; font-size: .95rem; }
+.siatka td.zajety { background: var(--margines); color: #fff; }
+.siatka td.wolny { background: none; }
+.siatka td button { display: block; width: 100%; height: 3.25rem; min-height: 0; padding: 0; border: 0; background: #1b7f45; color: #fff; }
+.siatka td button:hover { background: #12602f; }
 
 .zasady { max-width: 36rem; }
 .zasady dl div { display: flex; justify-content: space-between; gap: 1rem; padding: .5rem 0; border-bottom: 1px solid var(--kratka); }
@@ -72,12 +66,15 @@ dialog.ostrzezenie h2 { color: var(--margines); }
 #okno-blad { margin-top: .75rem; }
 .okno-przyciski { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.25rem; }
 
-@media (min-width: 52rem) {
-  .dni > * { min-height: 5.5rem; }
-}
 @media (max-width: 30rem) {
   .panel-gora h2 { flex-basis: 100%; }
-  .dzien small { white-space: normal; text-align: center; }
+  main { padding-inline: .75rem; }
+  .siatka { border-spacing: 2px; }
+  .siatka thead td { width: 2.6rem; height: auto; }
+  .siatka thead th { font-size: .75rem; }
+  .siatka thead b { font-size: 1.15rem; }
+  .siatka tbody th { font-size: .8rem; padding-right: .25rem; }
+  .siatka td, .siatka td button { height: 2.9rem; font-size: .72rem; }
 }
 
 /* PUŚ w nagłówku otwiera panel, ale wygląda jak zwykły tytuł */

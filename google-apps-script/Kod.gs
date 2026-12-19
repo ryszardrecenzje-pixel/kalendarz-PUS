@@ -12,12 +12,12 @@ const USTAWIENIA = {
 
   // Godziny, w których uczysz. Dzień bez godzin = [].
   GODZINY: {
-    poniedzialek: ['15:00-20:00'],
-    wtorek:       ['15:00-20:00'],
-    sroda:        ['15:00-20:00'],
-    czwartek:     ['15:00-20:00'],
-    piatek:       ['15:00-20:00'],
-    sobota:       ['10:00-14:00'],
+    poniedzialek: ['8:00-21:00'],
+    wtorek:       ['8:00-21:00'],
+    sroda:        ['8:00-21:00'],
+    czwartek:     ['8:00-21:00'],
+    piatek:       ['8:00-21:00'],
+    sobota:       ['8:00-21:00'],
     niedziela:    [],
   },
   DLUGOSC_MINUT: 60,          // długość jednych zajęć
@@ -174,6 +174,7 @@ function terminy_() {
           start: new Date(od).toISOString(),
           koniec: new Date(doKiedy).toISOString(),
           wolny: !kolizja && od >= najwczesniej,
+          zajety: kolizja,
         });
       }
     });

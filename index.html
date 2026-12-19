@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="styl.css?v=3">
+<link rel="stylesheet" href="styl.css?v=4">
 </head>
 <body>
 <p id="baner" class="baner" hidden>Tryb pokazowy. Rezerwacje nie są nigdzie zapisywane.</p>
@@ -41,19 +41,16 @@
   <p id="stan" class="stan" role="status">Wczytuję terminy…</p>
 
   <div id="plan" class="plan" hidden>
-    <section aria-labelledby="tydzien-tytul">
-      <div class="nawigacja">
-        <h2 id="tydzien-tytul"></h2>
-        <button type="button" id="wstecz" aria-label="Poprzedni tydzień">‹</button>
-        <button type="button" id="dalej" aria-label="Następny tydzień">›</button>
-      </div>
-      <div class="tydzien" aria-hidden="true"><span>pn</span><span>wt</span><span>śr</span><span>cz</span><span>pt</span><span>so</span><span>nd</span></div>
-      <div id="dni" class="dni"></div>
-    </section>
-    <section class="godziny" aria-live="polite">
-      <h2 id="dzien-tytul"></h2>
-      <div id="godziny-lista"></div>
-    </section>
+    <div class="nawigacja">
+      <h2 id="tydzien-tytul"></h2>
+      <button type="button" id="wstecz" aria-label="Poprzedni tydzień">‹</button>
+      <button type="button" id="dalej" aria-label="Następny tydzień">›</button>
+    </div>
+    <p class="cichy">Naciśnij zielone pole, żeby zarezerwować zajęcia.</p>
+    <table class="siatka" aria-labelledby="tydzien-tytul">
+      <thead><tr id="siatka-dni"></tr></thead>
+      <tbody id="siatka-godziny"></tbody>
+    </table>
   </div>
 
   <section class="zasady">
@@ -118,8 +115,8 @@
   </div>
 </dialog>
 
-<script src="config.js?v=3"></script>
-<script src="pokaz.js?v=3"></script>
-<script src="aplikacja.js?v=3"></script>
+<script src="config.js?v=4"></script>
+<script src="pokaz.js?v=4"></script>
+<script src="aplikacja.js?v=4"></script>
 </body>
 </html>
