@@ -10,7 +10,7 @@ Dopóki nie połączysz jej z Google, działa w trybie pokazowym (żółty pasek
 
 1. Zaloguj się na konto Google, którego kalendarza używasz, i wejdź na https://script.google.com. Kliknij **Nowy projekt**.
 2. Usuń to, co jest w edytorze, i wklej całą zawartość pliku [`google-apps-script/Kod.gs`](google-apps-script/Kod.gs).
-3. Na górze kodu wpisz swój `PIN` do panelu (tylko tutaj, nigdy w pliku na GitHubie, bo jest publiczny), ustaw swoje godziny pracy (`GODZINY`) i cenę (`STAWKA_ZL`). Zapisz (Ctrl+S).
+3. Na górze kodu wpisz swój `PIN` do panelu (tylko tutaj, nigdy w pliku na GitHubie, bo jest publiczny), ustaw swoje godziny pracy (`GODZINY`) i cenę (`STAWKA_ZL`, osobno za 60 i 45 minut). Zapisz (Ctrl+S).
 4. Wybierz u góry funkcję **testuj** i kliknij **Uruchom**. Google poprosi o zgodę na dostęp do kalendarza i wysyłanie maili. Pojawi się ostrzeżenie o niezweryfikowanej aplikacji, bo to Twój prywatny skrypt: **Zaawansowane**, potem **Przejdź do…**. Po chwili dostaniesz maila próbnego.
 5. Kliknij **Wdróż**, **Nowe wdrożenie**, typ **Aplikacja internetowa**. Ustaw:
    - Wykonaj jako: **Ja**
@@ -28,6 +28,13 @@ Kliknij **PUŚ** w nagłówku strony i wpisz PIN. Zobaczysz wszystkich zapisanyc
 - **Zakończ** usuwa wszystkie przyszłe terminy ucznia. Te, które już były, zostają w kalendarzu.
 - Przy dodawaniu strona sprawdza, czy 8 pierwszych terminów jest wolnych, i pyta, co zrobić z zajętymi.
 - Po 5 błędnych PIN-ach panel blokuje się na 15 minut, a Ty dostajesz maila.
+
+## Kolory w kalendarzu
+
+- Szary: wolne, można zarezerwować. Uczeń wybiera godzinę, minuty (co 5) i długość: 60 albo 45 minut.
+- Zielony: zajęte.
+- Żółty: zajęcia ucznia, który wpisał swoje nazwisko i literę imienia.
+- W paski: nie można rezerwować (minęło, za mało czasu do zajęć albo dzień bez zajęć).
 
 ## Jak to działa
 

@@ -41,18 +41,33 @@ main { max-width: 76rem; margin: auto; padding: 1.5rem 1.25rem 4rem; display: gr
 .nawigacja h2 { flex: 1; font-size: clamp(1.25rem, 3vw, 1.75rem); }
 .nawigacja button { width: 3rem; min-height: 3rem; padding: 0; font-size: 1.75rem; line-height: 1; background: none; color: var(--atrament); }
 
-/* Plan lekcji: dni w kolumnach, godziny w wierszach */
-.siatka { width: 100%; margin-top: .75rem; table-layout: fixed; border-collapse: separate; border-spacing: 3px; }
-.siatka thead th { position: sticky; top: 0; z-index: 1; background: var(--papier); padding: .4rem 0; font-weight: 500; line-height: 1.2; color: var(--atrament); }
-.siatka thead td { width: 4rem; height: auto; background: none; }
-.siatka thead b { display: block; font-size: 1.4rem; font-weight: 700; }
-.siatka thead .dzis { background: var(--zakreslacz); border-radius: 4px; }
-.siatka tbody th { padding-right: .5rem; text-align: right; font-weight: 500; color: var(--cichy); font-variant-numeric: tabular-nums; }
-.siatka td { height: 3.25rem; padding: 0; text-align: center; border-radius: 4px; background: #edf0f7; color: #5d6683; font-size: .95rem; }
-.siatka td.zajety { background: var(--margines); color: #fff; }
-.siatka td.wolny { background: none; }
-.siatka td button { display: block; width: 100%; height: 3.25rem; min-height: 0; padding: 0; border: 0; background: #1b7f45; color: #fff; }
-.siatka td button:hover { background: #12602f; }
+.legenda { display: flex; flex-wrap: wrap; gap: .4rem 1.5rem; margin: .5rem 0; list-style: none; }
+.legenda li { display: flex; align-items: center; gap: .5rem; }
+.probka { flex: none; width: 1.75rem; height: 1.25rem; border-radius: 3px; }
+
+/* Oś czasu: dni w kolumnach, zajęcia w prawdziwej długości */
+.siatka { --h: 3.5rem; --wolny: #d3d8e3; --paski: repeating-linear-gradient(135deg, #fff 0 5px, #e6eaf3 5px 7px);
+  display: grid; grid-template-columns: 3.5rem repeat(7, minmax(0, 1fr)); gap: 0 4px; margin-top: 1rem; }
+.probka { background: repeating-linear-gradient(135deg, #fff 0 5px, #c9d0df 5px 7px); }
+.probka.wolna { background: #d3d8e3; }
+.probka.zajeta { background: #1b7f45; }
+.probka.moja { background: #ffd21f; }
+.glowka { position: sticky; top: 0; z-index: 5; background: var(--papier); padding: .4rem 0; text-align: center; font-weight: 500; line-height: 1.2; color: var(--atrament); }
+.glowka b { display: block; font-size: 1.4rem; font-weight: 700; }
+.glowka.dzis { background: var(--atrament); color: #fff; border-radius: 4px 4px 0 0; }
+.os, .kolumna { position: relative; height: calc(var(--ile) * var(--h)); margin-bottom: .75rem; }
+.os span { position: absolute; right: .5rem; top: calc(var(--od) * var(--h)); transform: translateY(-50%); color: var(--cichy); font-size: .9rem; font-variant-numeric: tabular-nums; }
+.kolumna { background: var(--paski); border-radius: 0 0 4px 4px; overflow: hidden; }
+.kolumna > * { position: absolute; left: 0; right: 0; top: calc(var(--od) * var(--h)); height: calc(var(--ile) * var(--h)); }
+.kolumna .wolny { background: var(--wolny); }
+.kolumna .linia { height: 1px; background: #fff; }
+.kolumna button { width: 100%; min-height: 0; padding: 0; border: 0; border-radius: 3px; background: none; }
+.kolumna .godzina:hover { background: rgb(34 53 127 / .18); }
+.kolumna button:focus-visible { outline-offset: -3px; z-index: 4; }
+.blok { z-index: 2; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; overflow: hidden; border: 1px solid var(--papier); border-radius: 4px; background: #1b7f45; color: #fff; font-size: .9rem; line-height: 1.2; text-align: center; }
+.kolumna button.blok.moj { z-index: 3; border: 2px solid var(--tekst); background: #ffd21f; color: var(--tekst); font-weight: 700; }
+.wybor { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1rem 0; }
+.wybor .pole { flex: 1 1 5.5rem; }
 
 .zasady { max-width: 36rem; }
 .zasady dl div { display: flex; justify-content: space-between; gap: 1rem; padding: .5rem 0; border-bottom: 1px solid var(--kratka); }
@@ -69,12 +84,11 @@ dialog.ostrzezenie h2 { color: var(--margines); }
 @media (max-width: 30rem) {
   .panel-gora h2 { flex-basis: 100%; }
   main { padding-inline: .75rem; }
-  .siatka { border-spacing: 2px; }
-  .siatka thead td { width: 2.6rem; height: auto; }
-  .siatka thead th { font-size: .75rem; }
-  .siatka thead b { font-size: 1.15rem; }
-  .siatka tbody th { font-size: .8rem; padding-right: .25rem; }
-  .siatka td, .siatka td button { height: 2.9rem; font-size: .72rem; }
+  .siatka { --h: 3.25rem; grid-template-columns: 2.5rem repeat(7, minmax(0, 1fr)); gap: 0 2px; }
+  .glowka { font-size: .75rem; }
+  .glowka b { font-size: 1.15rem; }
+  .os span { font-size: .75rem; right: .25rem; }
+  .blok { font-size: .68rem; }
 }
 
 /* PUŚ w nagłówku otwiera panel, ale wygląda jak zwykły tytuł */
@@ -94,3 +108,4 @@ dialog.ostrzezenie h2 { color: var(--margines); }
 #pin-formularz p { margin-top: .75rem; }
 
 #s-opis { flex-basis: 100%; }
+.os span:first-child { transform: none; }

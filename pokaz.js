@@ -83,7 +83,7 @@ window.uruchomPokaz = async function () {
   };
 
   const wlasciwosci = {}, pamiec = {};
-  const kod = (await (await fetch('google-apps-script/Kod.gs?v=5')).text()).replace("PIN: ''", "PIN: 'pokaz'");
+  const kod = (await (await fetch('google-apps-script/Kod.gs?v=6')).text()).replace("PIN: ''", "PIN: 'pokaz'");
   const obsluz = new Function('CalendarApp', 'MailApp', 'Session', 'LockService', 'Utilities', 'PropertiesService', 'CacheService',
     kod + '\nreturn obsluz_;')(
     { getDefaultCalendar: () => kalendarz, newRecurrence, Weekday },
@@ -100,8 +100,14 @@ window.uruchomPokaz = async function () {
     }) });
 
   // Kilka zajętych terminów, żeby było widać, jak wyglądają.
-  obsluz({ akcja: 'terminy' }).terminy.filter((_, i) => (i * 7) % 11 < 3)
-    .forEach((t) => utworz('Zajęte', new Date(t.start), new Date(t.koniec)));
+  const przyklady = [['10:15', 45], ['16:00', 60], ['18:30', 45], ['13:00', 60], ['17:10', 60]];
+  obsluz({ akcja: 'terminy' }).dni.forEach((d, i) => {
+    if (!d.zakresy.length) return;
+    for (const [g, ile] of [przyklady[i % 5], przyklady[(i * 2 + 1) % 5]].filter((x, n, t) => t.indexOf(x) === n)) {
+      const od = Utilities.parseDate(d.data + ' ' + g);
+      if (kalendarz.getEvents(od, new Date(+od + ile * 6e4)).length === 0) utworz('Zajęte', od, new Date(+od + ile * 6e4));
+    }
+  });
 
   window.pokaz = { wydarzenia, maile, utworz };
   // Dane są zmyślone, więc w pokazie pasuje dowolny PIN z co najmniej 4 cyfr.

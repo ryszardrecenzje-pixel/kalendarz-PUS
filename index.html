@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="styl.css?v=5">
+<link rel="stylesheet" href="styl.css?v=6">
 </head>
 <body>
 <p id="baner" class="baner" hidden>Tryb pokazowy. Rezerwacje nie są nigdzie zapisywane.</p>
@@ -46,11 +46,14 @@
       <button type="button" id="wstecz" aria-label="Poprzedni tydzień">‹</button>
       <button type="button" id="dalej" aria-label="Następny tydzień">›</button>
     </div>
-    <p class="cichy">Naciśnij zielone pole, żeby zarezerwować zajęcia.</p>
-    <table class="siatka" aria-labelledby="tydzien-tytul">
-      <thead><tr id="siatka-dni"></tr></thead>
-      <tbody id="siatka-godziny"></tbody>
-    </table>
+    <ul class="legenda">
+      <li><span class="probka wolna"></span><span><b>Szary</b>: godzina wolna</span></li>
+      <li><span class="probka zajeta"></span><span><b>Zielony</b>: godzina zajęta</span></li>
+      <li><span class="probka moja"></span><span><b>Żółty</b>: Twoje zajęcia</span></li>
+      <li><span class="probka"></span><span><b>W paski</b>: nie można rezerwować</span></li>
+    </ul>
+    <p class="cichy">Naciśnij szare pole, żeby zarezerwować zajęcia. Żeby zobaczyć swoje na żółto, wpisz nazwisko i literę imienia, a potem naciśnij „Pokaż moje zajęcia”.</p>
+    <div id="siatka" class="siatka" role="group" aria-labelledby="tydzien-tytul"></div>
   </div>
 
   <section class="zasady">
@@ -83,6 +86,8 @@
       <div class="pole"><label for="s-imie">Imię</label><input id="s-imie" maxlength="30" autocomplete="off"></div>
       <div class="pole"><label for="s-data">Pierwsze zajęcia</label><input id="s-data" type="date"></div>
       <div class="pole"><label for="s-godzina">Godzina</label><input id="s-godzina" type="time" value="17:00"></div>
+      <div class="pole"><label for="s-dlugosc">Długość</label>
+        <select id="s-dlugosc"><option value="60">60 min</option><option value="45">45 min</option></select></div>
       <div class="pole"><label for="s-co">Jak często</label>
         <select id="s-co">
           <option value="1">co tydzień</option><option value="2">co dwa tygodnie</option>
@@ -94,6 +99,21 @@
     </form>
   </section>
 </main>
+
+<dialog id="okno-zapis" aria-labelledby="zapis-tytul">
+  <form id="zapis">
+    <h2 id="zapis-tytul">Zarezerwuj zajęcia</h2>
+    <p id="zapis-dzien" class="okno-termin"></p>
+    <div class="wybor">
+      <div class="pole"><label for="z-godzina">Godzina</label><select id="z-godzina"></select></div>
+      <div class="pole"><label for="z-minuty">Minuty</label><select id="z-minuty"></select></div>
+      <div class="pole"><label for="z-dlugosc">Długość</label><select id="z-dlugosc"></select></div>
+    </div>
+    <p id="zapis-opis" aria-live="polite"></p>
+    <p id="zapis-blad" class="blad" role="alert"></p>
+    <div class="okno-przyciski"><button id="zapis-tak">Zarezerwuj</button><button type="button" id="zapis-nie" class="drugi">Wróć</button></div>
+  </form>
+</dialog>
 
 <dialog id="okno-pin" aria-labelledby="pin-tytul">
   <form id="pin-formularz">
@@ -117,8 +137,8 @@
   </div>
 </dialog>
 
-<script src="config.js?v=5"></script>
-<script src="pokaz.js?v=5"></script>
-<script src="aplikacja.js?v=5"></script>
+<script src="config.js?v=6"></script>
+<script src="pokaz.js?v=6"></script>
+<script src="aplikacja.js?v=6"></script>
 </body>
 </html>

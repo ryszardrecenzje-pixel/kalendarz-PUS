@@ -20,8 +20,8 @@ const USTAWIENIA = {
     sobota:       ['8:00-21:00'],
     niedziela:    [],
   },
-  DLUGOSC_MINUT: 60,          // długość jednych zajęć
-  STAWKA_ZL: 0,               // cena zajęć; 0 = strona nie pokazuje kwot, tylko „połowa” / „całość”
+  DLUGOSCI: [60, 45],         // długości zajęć do wyboru, w minutach
+  STAWKA_ZL: { 60: 0, 45: 0 }, // cena zajęć dla każdej długości; 0 = strona nie pokazuje kwot, tylko „połowa” / „całość”
   DNI_NAPRZOD: 30,            // na ile dni do przodu można rezerwować
   MIN_GODZIN_PRZED: 3,        // najpóźniej ile godzin przed zajęciami można je zarezerwować
   MAKS_REZERWACJI: 8,         // ile przyszłych zajęć może mieć jeden uczeń
@@ -42,9 +42,9 @@ const DNI = ['niedziela', 'poniedzialek', 'wtorek', 'sroda', 'czwartek', 'piatek
 
 /** Uruchom raz ręcznie: nadaje uprawnienia i wysyła mail próbny. */
 function testuj() {
-  const wolne = terminy_().filter(function (t) { return t.wolny; }).length;
+  const zajete = terminy_().zajete.length;
   MailApp.sendEmail(email_(), 'Kalendarz PUŚ działa',
-    'Połączenie z Kalendarzem Google działa. Wolnych terminów do rezerwacji: ' + wolne + '.');
+    'Połączenie z Kalendarzem Google działa. Zajętych terminów w najbliższych ' + USTAWIENIA.DNI_NAPRZOD + ' dniach: ' + zajete + '.');
 }
 
 function doGet() {
@@ -63,9 +63,9 @@ function doPost(e) {
 function obsluz_(dane) {
   try {
     switch (dane.akcja) {
-      case 'terminy':   return { ok: true, ustawienia: publiczne_(), terminy: terminy_() };
+      case 'terminy':   return Object.assign({ ok: true, ustawienia: publiczne_() }, terminy_());
       case 'moje':      return { ok: true, zajecia: moje_(uczen_(dane)) };
-      case 'rezerwuj':  return zBlokada_(function () { return rezerwuj_(uczen_(dane), dane.start); });
+      case 'rezerwuj':  return zBlokada_(function () { return rezerwuj_(uczen_(dane), dane); });
       case 'odwolaj':   return zBlokada_(function () { return odwolaj_(uczen_(dane), dane.id, dane.procent); });
       // Panel korepetytora: wszystko za PIN-em
       case 'panel':     return zPinem_(dane, panel_);
@@ -81,26 +81,25 @@ function obsluz_(dane) {
 
 // ------------------------------- rezerwacja -------------------------------
 
-function rezerwuj_(uczen, start) {
+function rezerwuj_(uczen, dane) {
   const lista = USTAWIENIA.UCZNIOWIE.map(function (u) { return klucz_(u); });
   if (lista.length && lista.indexOf(uczen.klucz) < 0) {
     odmowa_('Nie ma Cię na liście uczniów. Sprawdź pisownię nazwiska albo napisz do korepetytora.');
   }
-  const termin = terminy_().filter(function (t) { return t.start === start; })[0];
-  if (!termin || !termin.wolny) odmowa_('Ten termin jest już niedostępny. Wybierz inny.');
+  const termin = sprawdzTermin_(dane);
   const pojedyncze = moje_(uczen).filter(function (z) { return !z.stale; });
   if (pojedyncze.length >= USTAWIENIA.MAKS_REZERWACJI) {
     odmowa_('Masz już ' + USTAWIENIA.MAKS_REZERWACJI + ' zaplanowanych zajęć. To najwięcej, ile można zarezerwować naraz.');
   }
 
-  const od = new Date(termin.start);
+  const od = new Date(termin.od);
   const wydarzenie = kalendarz_().createEvent('Korepetycje: ' + uczen.nazwa, od, new Date(termin.koniec),
     { description: 'Rezerwacja ze strony Kalendarz PUŚ.' });
   wydarzenie.setTag('uczen', uczen.klucz);
 
   const mail = mail_('Nowa rezerwacja: ' + uczen.nazwa + ', ' + data_(od),
-    uczen.nazwa + ' rezerwuje zajęcia.\n\nTermin: ' + data_(od));
-  return { ok: true, start: termin.start, powiadomiono: mail };
+    uczen.nazwa + ' rezerwuje zajęcia.\n\nTermin: ' + data_(od) + '\nDługość: ' + dane.dlugosc + ' min');
+  return { ok: true, start: od.toISOString(), powiadomiono: mail };
 }
 
 // -------------------------------- rezygnacja ------------------------------
@@ -125,7 +124,7 @@ function odwolaj_(uczen, id, procentNaEkranie) {
     odmowa_('Opłata za rezygnację zmieniła się, bo zajęcia są coraz bliżej. Otwórz odwoływanie jeszcze raz i sprawdź kwotę.');
   }
 
-  const oplata = opisOplaty_(procent);
+  const oplata = opisOplaty_(procent, (wydarzenie.getEndTime().getTime() - start.getTime()) / 60000);
   if (procent > 0) {
     // Ślad do rozliczenia; nie zajmuje terminu (patrz blokuje_).
     const slad = kalendarz_().createEvent('ODWOŁANE (' + procent + '% stawki): ' + uczen.nazwa,
@@ -141,46 +140,81 @@ function odwolaj_(uczen, id, procentNaEkranie) {
   return { ok: true, start: start.toISOString(), procent: procent, powiadomiono: mail };
 }
 
-function opisOplaty_(procent) {
+function opisOplaty_(procent, minuty) {
   if (procent === 0) return 'brak (co najmniej 12 godzin przed zajęciami)';
-  const kwota = USTAWIENIA.STAWKA_ZL
-    ? ', czyli ' + String(USTAWIENIA.STAWKA_ZL * procent / 100).replace('.', ',') + ' zł' : '';
+  const stawka = USTAWIENIA.STAWKA_ZL[minuty];
+  const kwota = stawka
+    ? ', czyli ' + String(stawka * procent / 100).replace('.', ',') + ' zł' : '';
   return (procent === 50 ? 'połowa stawki' : 'cała stawka') + kwota;
 }
 
 // --------------------------------- terminy --------------------------------
 
-/** Wszystkie terminy w zakresie rezerwacji. Nie zdradza, kto zajął termin. */
-function terminy_() {
-  const teraz = new Date();
-  const najwczesniej = teraz.getTime() + USTAWIENIA.MIN_GODZIN_PRZED * GODZINA;
-  const zajete = kalendarz_()
-    .getEvents(teraz, new Date(teraz.getTime() + (USTAWIENIA.DNI_NAPRZOD + 2) * 24 * GODZINA))
-    .filter(blokuje_)
-    .map(function (w) { return [w.getStartTime().getTime(), w.getEndTime().getTime()]; });
-
-  const wynik = [];
-  const dzis = Utilities.formatDate(teraz, STREFA, 'yyyy-MM-dd');
+/** Dni, w które można rezerwować, z godzinami pracy w minutach od północy. */
+function dni_() {
+  const dzis = Utilities.formatDate(new Date(), STREFA, 'yyyy-MM-dd');
+  const dni = [];
   for (let i = 0; i <= USTAWIENIA.DNI_NAPRZOD; i++) {
     const dzien = new Date(Date.parse(dzis + 'T12:00:00Z') + i * 24 * GODZINA);
-    const dataDnia = dzien.toISOString().slice(0, 10);
-    (USTAWIENIA.GODZINY[DNI[dzien.getUTCDay()]] || []).forEach(function (zakres) {
-      const granice = zakres.split('-').map(minuty_);
-      for (let m = granice[0]; m + USTAWIENIA.DLUGOSC_MINUT <= granice[1]; m += USTAWIENIA.DLUGOSC_MINUT) {
-        const od = Utilities.parseDate(dataDnia + ' ' + zegar_(m), STREFA, 'yyyy-MM-dd HH:mm').getTime();
-        const doKiedy = od + USTAWIENIA.DLUGOSC_MINUT * 60000;
-        if (od <= teraz.getTime()) continue;
-        const kolizja = zajete.some(function (z) { return z[0] < doKiedy && z[1] > od; });
-        wynik.push({
-          start: new Date(od).toISOString(),
-          koniec: new Date(doKiedy).toISOString(),
-          wolny: !kolizja && od >= najwczesniej,
-          zajety: kolizja,
-        });
-      }
+    dni.push({
+      data: dzien.toISOString().slice(0, 10),
+      zakresy: (USTAWIENIA.GODZINY[DNI[dzien.getUTCDay()]] || []).map(function (z) { return z.split('-').map(minuty_); }),
     });
   }
-  return wynik;
+  return dni;
+}
+
+function chwila_(data, minuty) {
+  return Utilities.parseDate(data + ' ' + zegar_(minuty), STREFA, 'yyyy-MM-dd HH:mm').getTime();
+}
+
+function najwczesniej_() {
+  return Date.now() + USTAWIENIA.MIN_GODZIN_PRZED * GODZINA;
+}
+
+/** Godziny pracy i zajęte odcinki. Nie zdradza, kto i czym zajął czas ani co jest poza godzinami pracy. */
+function terminy_() {
+  const dni = dni_();
+  const od = chwila_(dni[0].data, 0);
+  const zajete = kalendarz_()
+    .getEvents(new Date(od), new Date(od + (USTAWIENIA.DNI_NAPRZOD + 2) * 24 * GODZINA))
+    .filter(blokuje_)
+    .map(function (w) { return [w.getStartTime().getTime(), w.getEndTime().getTime()]; });
+  const odcinki = [];
+  dni.forEach(function (d) {
+    d.zakresy.forEach(function (z) {
+      const a = chwila_(d.data, z[0]);
+      const b = chwila_(d.data, z[1]);
+      zajete.forEach(function (x) {
+        if (x[0] < b && x[1] > a) {
+          odcinki.push({ start: new Date(Math.max(x[0], a)).toISOString(), koniec: new Date(Math.min(x[1], b)).toISOString() });
+        }
+      });
+    });
+  });
+  return { dni: dni, zajete: odcinki, najwczesniej: new Date(najwczesniej_()).toISOString() };
+}
+
+/** Sprawdza termin wybrany przez ucznia. Zwraca początek i koniec w milisekundach. */
+function sprawdzTermin_(dane) {
+  const minuty = dlugosc_(dane.dlugosc);
+  if (!/^([01]\d|2[0-3]):[0-5][05]$/.test(dane.godzina)) odmowa_('Wybierz godzinę i minuty.');
+  const start = minuty_(dane.godzina);
+  const dzien = dni_().filter(function (d) { return d.data === dane.data; })[0];
+  const wGodzinach = dzien && dzien.zakresy.some(function (z) { return start >= z[0] && start + minuty <= z[1]; });
+  if (!wGodzinach) odmowa_('Te zajęcia wypadają poza godzinami pracy. Wybierz inny termin.');
+  const od = chwila_(dane.data, start);
+  const koniec = od + minuty * 60000;
+  if (od < najwczesniej_()) {
+    odmowa_('Na ten termin jest już za późno. Zajęcia można zarezerwować najpóźniej ' + USTAWIENIA.MIN_GODZIN_PRZED + ' godziny wcześniej.');
+  }
+  const nachodzi = kalendarz_().getEvents(new Date(od), new Date(koniec)).some(function (w) {
+    return blokuje_(w) && w.getStartTime().getTime() < koniec && w.getEndTime().getTime() > od;
+  });
+  if (nachodzi) {
+    odmowa_('Ten termin jest już zajęty. Wybierz inny.');
+  }
+  return { od: od, koniec: koniec };
 }
 
 /** Czy wydarzenie z kalendarza zajmuje termin. */
@@ -264,7 +298,8 @@ function panel_() {
       };
     }),
     stale: Object.keys(stale).map(function (id) {
-      return { id: id, nazwa: stale[id].nazwa, od: stale[id].dataOd, godzina: stale[id].godzina, co: CO_ILE[stale[id].co] };
+      return { id: id, nazwa: stale[id].nazwa, od: stale[id].dataOd, godzina: stale[id].godzina,
+        minuty: stale[id].dlugosc / 60000, co: CO_ILE[stale[id].co] };
     }),
   };
 }
@@ -340,7 +375,7 @@ function dodajStale_(dane) {
   if (terminy[0] > teraz.getTime() + 366 * 24 * GODZINA) odmowa_('Pierwsze zajęcia mogą być najdalej za rok.');
 
   // Sprawdź 8 pierwszych terminów
-  const dlugosc = USTAWIENIA.DLUGOSC_MINUT * 60000;
+  const dlugosc = dlugosc_(dane.dlugosc) * 60000;
   const zajete = kalendarz_().getEvents(new Date(terminy[0]), new Date(terminy[7] + dlugosc)).filter(blokuje_);
   const kolizja = function (od) {
     return zajete.filter(function (w) {
@@ -363,7 +398,7 @@ function dodajStale_(dane) {
   const seria = kalendarz_().createEventSeries('Korepetycje: ' + nazwa, new Date(pierwszy), new Date(pierwszy + dlugosc),
     powtarzanie, { description: 'Stałe zajęcia ' + CO_ILE[co] + '. Dodane w panelu Kalendarza PUŚ.' });
   PropertiesService.getScriptProperties().setProperty('stale:' + seria.getId(), JSON.stringify(
-    { nazwa: nazwa, klucz: uczen.klucz, dataOd: dataOd, godzina: dane.godzina, co: co }));
+    { nazwa: nazwa, klucz: uczen.klucz, dataOd: dataOd, godzina: dane.godzina, co: co, dlugosc: dlugosc }));
   return { ok: true, nazwa: nazwa, start: new Date(pierwszy).toISOString() };
 }
 
@@ -387,7 +422,7 @@ function zakonczStale_(id) {
       if (od > teraz.getTime()) break;
       if (odbyte.indexOf(od) < 0) powtarzanie.addDateExclusion(new Date(od));
     }
-    seria.setRecurrence(powtarzanie, new Date(pierwszy), new Date(pierwszy + USTAWIENIA.DLUGOSC_MINUT * 60000));
+    seria.setRecurrence(powtarzanie, new Date(pierwszy), new Date(pierwszy + wpis.dlugosc));
   }
   PropertiesService.getScriptProperties().deleteProperty('stale:' + id);
   return { ok: true };
@@ -415,7 +450,7 @@ function klucz_(tekst) {
 }
 
 function publiczne_() {
-  return { dlugosc: USTAWIENIA.DLUGOSC_MINUT, stawka: USTAWIENIA.STAWKA_ZL };
+  return { dlugosci: USTAWIENIA.DLUGOSCI, stawka: USTAWIENIA.STAWKA_ZL };
 }
 
 function kalendarz_() {
@@ -454,6 +489,11 @@ function odmowa_(tekst) {
 function minuty_(hhmm) {
   const czesci = hhmm.trim().split(':');
   return Number(czesci[0]) * 60 + Number(czesci[1]);
+}
+
+function dlugosc_(minuty) {
+  if (USTAWIENIA.DLUGOSCI.indexOf(minuty) < 0) odmowa_('Wybierz długość zajęć.');
+  return minuty;
 }
 
 function zegar_(m) {
