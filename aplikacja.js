@@ -116,19 +116,6 @@ function godzinySlownie(minuty) {
 }
 const zl = (kwota) => `${kwota.toLocaleString('pl-PL', { minimumFractionDigits: kwota % 1 ? 2 : 0, maximumFractionDigits: 2 })} zł`;
 
-/** Ile minut pracy w tygodniu jest zajętych; nachodzące na siebie wydarzenia liczą się raz. */
-function zajeteMinuty(dni) {
-  let suma = 0;
-  for (const d of dni) {
-    let koniec = 0;
-    for (const z of plan.zajete.filter((x) => x.data === d).sort((a, b) => a.od - b.od)) {
-      suma += Math.max(0, z.do - Math.max(z.od, koniec));
-      koniec = Math.max(koniec, z.do);
-    }
-  }
-  return suma;
-}
-
 function rysuj() {
   $('tydzien-tytul').textContent = F_TYDZ.formatRange(new Date(tydzien), new Date(dodajDni(tydzien, 6)));
   $('wstecz').disabled = tydzien <= poniedzialek(kluczDnia(new Date()));
@@ -169,9 +156,6 @@ function rysuj() {
     s.textContent = zegar(h * 60);
     os.append(s);
   }
-
-  const pracy = plan.dni.filter((d) => dni.includes(d.data)).flatMap((d) => d.zakresy).reduce((a, [x, y]) => a + y - x, 0);
-  $('zajetosc').textContent = `Zajęte w tym tygodniu: ${godzinySlownie(zajeteMinuty(dni))} z ${godzinySlownie(pracy)} pracy`;
 
   const kolumny = dni.map((d) => {
     const k = el('div', 'kolumna');

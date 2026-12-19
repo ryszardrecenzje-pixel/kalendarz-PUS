@@ -21,7 +21,7 @@ Dopóki nie połączysz jej z Google, działa w trybie pokazowym (żółty pasek
 
 ## Co widzi uczeń
 
-- Tydzień z wolnymi (szary) i zajętymi (zielony) godzinami oraz liczbę zajętych godzin. Bez nazwisk.
+- Tydzień z wolnymi (szary) i zajętymi (zielony) godzinami, bez nazwisk.
 - Swoje zajęcia na żółto, po wpisaniu nazwiska i pierwszej litery imienia. Może je odwołać i widzi wtedy cenę oraz opłatę. Nie może rezerwować.
 
 | Rezygnacja ucznia | Opłata |
