@@ -92,3 +92,5 @@ dialog.ostrzezenie h2 { color: var(--margines); }
 #okno-tresc { white-space: pre-line; }
 #pin-formularz .pole { margin-top: 1rem; max-width: 12rem; }
 #pin-formularz p { margin-top: .75rem; }
+
+#s-opis { flex-basis: 100%; }

@@ -35,31 +35,42 @@ window.uruchomPokaz = async function () {
     wydarzenia.push(w);
     return w;
   };
-  // Seria cotygodniowa: 30 tygodni osobnych terminów z tym samym id, jak w Google.
+  // Seria: osobne terminy z tym samym id na rok do przodu, jak w Google.
   const rozwin = (seria, p, od, doKiedy) => {
     for (let i = wydarzenia.length - 1; i >= 0; i--) if (wydarzenia[i].id === seria.id) wydarzenia.splice(i, 1);
     const godzina = Utilities.formatDate(od, STREFA, 'HH:mm');
     const dzien = Date.parse(Utilities.formatDate(od, STREFA, 'yyyy-MM-dd'));
-    for (let t = 0; t < 30; t++) {
-      const start = Utilities.parseDate(new Date(dzien + t * 7 * 864e5).toISOString().slice(0, 10) + ' ' + godzina);
+    for (let d = 0; d < 366; d++) {
+      const data = new Date(dzien + d * 864e5);
+      const pasuje = p.dniMies ? p.dniMies.includes(data.getUTCDate()) && data.getUTCDay() === p.dzienTyg
+        : d % (7 * p.coIle) === 0;
+      if (!pasuje) continue;
+      const start = Utilities.parseDate(data.toISOString().slice(0, 10) + ' ' + godzina);
       if ((p.koniec && start > p.koniec) || p.bez.includes(+start)) continue;
       utworz(seria.tytul, start, new Date(+start + (doKiedy - od))).id = seria.id;
     }
   };
   const serie = {};
+  const Weekday = { SUNDAY: 0, MONDAY: 1, TUESDAY: 2, WEDNESDAY: 3, THURSDAY: 4, FRIDAY: 5, SATURDAY: 6 };
   const newRecurrence = () => {
-    const p = {
-      bez: [], koniec: null, addWeeklyRule: () => ({ until: (d) => { p.koniec = d; } }),
-      setTimeZone() {}, addDateExclusion: (d) => p.bez.push(+d),
+    const p = { bez: [], koniec: null, coIle: 1 };
+    const regula = {
+      interval: (n) => { p.coIle = n; return regula; },
+      onlyOnMonthDays: (dni) => { p.dniMies = dni; return regula; },
+      onlyOnWeekday: (d) => { p.dzienTyg = d; return regula; },
+      until: (d) => { p.koniec = d; return regula; },
     };
-    return p;
+    return Object.assign(p, {
+      addWeeklyRule: () => regula, addMonthlyRule: () => regula,
+      setTimeZone() {}, addDateExclusion: (d) => p.bez.push(+d),
+    });
   };
   const kalendarz = {
     createEventSeries(tytul, od, doKiedy, p) {
       const s = {
         id: 'seria-' + (++numer), tytul, getId: () => s.id,
         setRecurrence: (p2, a, b) => rozwin(s, p2, a, b),
-        deleteEventSeries: () => rozwin(s, { bez: [], koniec: new Date(0) }, od, doKiedy),
+        deleteEventSeries: () => rozwin(s, { bez: [], koniec: new Date(0), coIle: 1 }, od, doKiedy),
       };
       serie[s.id] = s;
       rozwin(s, p, od, doKiedy);
@@ -72,10 +83,10 @@ window.uruchomPokaz = async function () {
   };
 
   const wlasciwosci = {}, pamiec = {};
-  const kod = (await (await fetch('google-apps-script/Kod.gs?v=4')).text()).replace("PIN: ''", "PIN: 'pokaz'");
+  const kod = (await (await fetch('google-apps-script/Kod.gs?v=5')).text()).replace("PIN: ''", "PIN: 'pokaz'");
   const obsluz = new Function('CalendarApp', 'MailApp', 'Session', 'LockService', 'Utilities', 'PropertiesService', 'CacheService',
     kod + '\nreturn obsluz_;')(
-    { getDefaultCalendar: () => kalendarz, newRecurrence },
+    { getDefaultCalendar: () => kalendarz, newRecurrence, Weekday },
     { sendEmail: (komu, temat, tresc) => maile.push({ komu, temat, tresc }) },
     { getEffectiveUser: () => ({ getEmail: () => 'korepetytor@example.com' }) },
     { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },

@@ -58,7 +58,7 @@ async function pokazMoje(u) {
     const li = document.createElement('li');
     const opis = document.createElement('span');
     opis.textContent = pelny(z);
-    if (z.stale) opis.append(' ', znacznik());
+    if (z.stale) opis.append(' ', znacznik(z.stale));
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'drugi'; b.textContent = 'Odwołaj';
     b.setAttribute('aria-label', `Odwołaj zajęcia: ${pelny(z)}`);
@@ -74,9 +74,9 @@ async function pokazMoje(u) {
   $('moje').hidden = false;
 }
 
-function znacznik() {
+function znacznik(tekst) {
   const s = document.createElement('span');
-  s.className = 'znacznik'; s.textContent = 'co tydzień';
+  s.className = 'znacznik'; s.textContent = tekst;
   return s;
 }
 
@@ -206,7 +206,7 @@ function oknoOdwolania(u, z) {
   const p = procentOplaty(z.start);
   pokazOkno({
     tytul: p ? 'Uwaga, rezygnacja jest płatna' : 'Odwołać zajęcia?', termin: pelny(z), ostrzezenie: !!p,
-    tresc: (z.stale ? 'Odwołujesz tylko ten jeden termin. Kolejne tygodnie zostają. ' : '') + (p ? `Do zajęć zostało mniej niż ${p === 50 ? 12 : 6} godzin. Jeśli je odwołasz, musisz zapłacić ${doZaplaty(p)} za zajęcia.`
+    tresc: (z.stale ? 'Odwołujesz tylko ten jeden termin. Kolejne terminy zostają. ' : '') + (p ? `Do zajęć zostało mniej niż ${p === 50 ? 12 : 6} godzin. Jeśli je odwołasz, musisz zapłacić ${doZaplaty(p)} za zajęcia.`
       : 'Do zajęć zostało co najmniej 12 godzin, więc nic nie płacisz.'),
     tak: p ? 'Odwołaj i zapłacę' : 'Odwołaj zajęcia', nie: 'Zostaw zajęcia',
     akcja: async () => {
@@ -223,7 +223,13 @@ function oknoOdwolania(u, z) {
 }
 
 // ---------- panel korepetytora ----------
-const DNI_TYG = ['niedziela', 'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota'];
+const F_DZIEN_TYG = new Intl.DateTimeFormat('pl-PL', { timeZone: 'UTC', weekday: 'long' });
+/** np. „czwartek, 17:00, co 2 tygodnie” albo „co miesiąc, 2. czwartek, 17:00” */
+function opisSerii(data, godzina, co) {
+  const dzien = F_DZIEN_TYG.format(new Date(data));
+  return co === 'co miesiąc' ? `${co}, ${Math.ceil(Number(data.slice(8)) / 7)}. ${dzien} miesiąca, ${godzina}`
+    : `${dzien}, ${godzina}, ${co}`;
+}
 let pin = null; // tylko w pamięci, znika po wyjściu lub odświeżeniu strony
 
 function rysujPanel({ zajecia, stale }) {
@@ -245,7 +251,7 @@ function rysujPanel({ zajecia, stale }) {
     const kto = document.createElement('strong');
     kto.textContent = z.nazwa;
     li.append(g, kto);
-    if (z.stale) li.append(znacznik());
+    if (z.stale) li.append(znacznik(z.stale));
     dni.at(-1).append(li);
   }
   if (!dni.length) {
@@ -255,9 +261,10 @@ function rysujPanel({ zajecia, stale }) {
   }
   $('panel-zajecia').replaceChildren(...dni);
 
-  stale.sort((a, b) => (a.dzien + 6) % 7 - (b.dzien + 6) % 7 || a.godzina.localeCompare(b.godzina));
+  const nr = (s) => (new Date(s.od).getUTCDay() + 6) % 7;
+  stale.sort((a, b) => nr(a) - nr(b) || a.godzina.localeCompare(b.godzina));
   $('panel-stale').replaceChildren(...stale.map((s) => {
-    const opis = `${s.nazwa}: ${DNI_TYG[s.dzien]}, ${s.godzina}`;
+    const opis = `${s.nazwa}: ${opisSerii(s.od, s.godzina, s.co)}`;
     const li = document.createElement('li');
     const t = document.createElement('span');
     t.textContent = opis;
@@ -310,6 +317,9 @@ $('pin-formularz').addEventListener('submit', async (e) => {
     pin = wpisany;
     $('okno-pin').close();
     rysujPanel(o);
+    $('s-data').min = kluczDnia(new Date());
+    $('s-data').value ||= dodajDni(kluczDnia(new Date()), 1);
+    opiszFormularz();
     pokazWidok(true);
   } catch (blad) {
     $('pin-blad').textContent = blad.message;
@@ -325,9 +335,16 @@ $('panel-wyjdz').onclick = () => {
   odswiez();
 };
 
+const nazwaCo = (v) => $('s-co').querySelector(`[value="${v}"]`).textContent;
+function opiszFormularz() {
+  const d = $('s-data').value, g = $('s-godzina').value;
+  $('s-opis').textContent = d && g ? `Zajęcia będą: ${opisSerii(d, g, nazwaCo($('s-co').value))}.` : '';
+}
+$('stale').addEventListener('input', opiszFormularz);
+
 async function dodajStale(dane) {
   const o = await zapytaj({ akcja: 'dodajStale', pin, ...dane });
-  const kiedy = `${DNI_TYG[dane.dzien]}, ${dane.godzina}`;
+  const kiedy = opisSerii(dane.data, dane.godzina, nazwaCo(dane.co));
   if (o.kolizje) {
     pokazOkno({
       tytul: 'Część terminów jest zajęta', termin: kiedy, ostrzezenie: true,
@@ -340,7 +357,7 @@ async function dodajStale(dane) {
   $('s-nazwisko').value = $('s-imie').value = '';
   pokazOkno({
     tytul: 'Stałe zajęcia dodane', termin: `${o.nazwa}: ${kiedy}`,
-    tresc: `Co tydzień, pierwszy raz: ${F_DZIEN.format(new Date(o.start))}.`, nie: 'Gotowe',
+    tresc: `Pierwszy raz: ${F_DZIEN.format(new Date(o.start))}.`, nie: 'Gotowe',
   });
   odswiezPanel();
 }
@@ -351,7 +368,7 @@ $('stale').addEventListener('submit', async (e) => {
   try {
     await dodajStale({
       nazwisko: $('s-nazwisko').value, imie: $('s-imie').value,
-      dzien: Number($('s-dzien').value), godzina: $('s-godzina').value,
+      data: $('s-data').value, godzina: $('s-godzina').value, co: $('s-co').value,
     });
   } catch (blad) { $('stale-blad').textContent = blad.message; } finally { b.disabled = false; }
 });

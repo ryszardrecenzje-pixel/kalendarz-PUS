@@ -37,6 +37,7 @@ const USTAWIENIA = {
 
 const STREFA = 'Europe/Warsaw';
 const GODZINA = 3600 * 1000;
+const CO_ILE = { '1': 'co tydzień', '2': 'co 2 tygodnie', '3': 'co 3 tygodnie', miesiac: 'co miesiąc' };
 const DNI = ['niedziela', 'poniedzialek', 'wtorek', 'sroda', 'czwartek', 'piatek', 'sobota'];
 
 /** Uruchom raz ręcznie: nadaje uprawnienia i wysyła mail próbny. */
@@ -132,7 +133,7 @@ function odwolaj_(uczen, id, procentNaEkranie) {
       { description: 'Rezygnacja: ' + data_(teraz) + '. Do zapłaty: ' + oplata + '.' });
     slad.setTag('status', 'odwolane');
   }
-  wydarzenie.deleteEvent(); // przy zajęciach cotygodniowych usuwa tylko ten jeden termin
+  wydarzenie.deleteEvent(); // przy stałych zajęciach usuwa tylko ten jeden termin
 
   const mail = mail_('Rezygnacja: ' + uczen.nazwa + ', ' + data_(start),
     uczen.nazwa + ' rezygnuje z zajęć.\n\nTermin zajęć: ' + data_(start) +
@@ -190,7 +191,7 @@ function blokuje_(w) {
   return true;
 }
 
-/** Wszystkie przyszłe zajęcia uczniów: pojedyncze (tag) i cotygodniowe (lista stałych). */
+/** Wszystkie przyszłe zajęcia uczniów: pojedyncze (tag) i stałe (lista serii). */
 function zajecia_() {
   const teraz = new Date();
   const stale = stale_();
@@ -200,7 +201,7 @@ function zajecia_() {
     .map(function (w) {
       const s = stale[w.getId()];
       return {
-        wydarzenie: w, stale: !!s,
+        wydarzenie: w, stale: s ? CO_ILE[s.co] : '',
         klucz: s ? s.klucz : w.getTag('uczen'),
         nazwa: s ? s.nazwa : w.getTitle().replace('Korepetycje: ', ''),
       };
@@ -263,12 +264,12 @@ function panel_() {
       };
     }),
     stale: Object.keys(stale).map(function (id) {
-      return { id: id, nazwa: stale[id].nazwa, dzien: stale[id].dzien, godzina: stale[id].godzina };
+      return { id: id, nazwa: stale[id].nazwa, od: stale[id].dataOd, godzina: stale[id].godzina, co: CO_ILE[stale[id].co] };
     }),
   };
 }
 
-/** Lista zajęć cotygodniowych: id serii -> { nazwa, klucz, dzien, godzina }. */
+/** Lista stałych zajęć: id serii -> { nazwa, klucz, dataOd, godzina, co }. */
 function stale_() {
   const wszystkie = PropertiesService.getScriptProperties().getProperties();
   const wynik = {};
@@ -278,34 +279,76 @@ function stale_() {
   return wynik;
 }
 
-/** Cotygodniowe zajęcia bez daty końcowej. dzien: 0 = niedziela … 6 = sobota. */
+/**
+ * Termin nr k serii (k = 0, 1, 2…). pierwszyDzien: 'RRRR-MM-DD'.
+ * Co miesiąc = ten sam z kolei dzień tygodnia, np. zawsze drugi czwartek miesiąca.
+ */
+function terminSerii_(pierwszyDzien, godzina, co, k) {
+  const baza = new Date(pierwszyDzien + 'T12:00:00Z');
+  let dzien;
+  if (co === 'miesiac') {
+    dzien = new Date(Date.UTC(baza.getUTCFullYear(), baza.getUTCMonth() + k, 1, 12));
+    const doDnia = (baza.getUTCDay() - dzien.getUTCDay() + 7) % 7;
+    dzien.setUTCDate(1 + doDnia + 7 * ktoryTydzien_(baza));
+  } else {
+    dzien = new Date(baza.getTime() + k * Number(co) * 7 * 24 * GODZINA);
+  }
+  return Utilities.parseDate(dzien.toISOString().slice(0, 10) + ' ' + godzina, STREFA, 'yyyy-MM-dd HH:mm').getTime();
+}
+
+/** 0 = dni 1-7 miesiąca, 1 = dni 8-14 itd. */
+function ktoryTydzien_(d) {
+  return Math.floor((d.getUTCDate() - 1) / 7);
+}
+
+/** Reguła powtarzania dla Kalendarza Google, zgodna z terminSerii_. */
+function powtarzanie_(pierwszyDzien, co, doKiedy) {
+  const powtarzanie = CalendarApp.newRecurrence();
+  let regula;
+  if (co === 'miesiac') {
+    const baza = new Date(pierwszyDzien + 'T12:00:00Z');
+    const W = CalendarApp.Weekday;
+    const start = 7 * ktoryTydzien_(baza) + 1;
+    regula = powtarzanie.addMonthlyRule()
+      .onlyOnMonthDays([0, 1, 2, 3, 4, 5, 6].map(function (i) { return start + i; }))
+      .onlyOnWeekday([W.SUNDAY, W.MONDAY, W.TUESDAY, W.WEDNESDAY, W.THURSDAY, W.FRIDAY, W.SATURDAY][baza.getUTCDay()]);
+  } else {
+    regula = powtarzanie.addWeeklyRule().interval(Number(co));
+  }
+  if (doKiedy) regula.until(doKiedy);
+  powtarzanie.setTimeZone(STREFA);
+  return powtarzanie;
+}
+
+/** Stałe zajęcia bez daty końcowej. data: pierwsze zajęcia, co: klucz z CO_ILE. */
 function dodajStale_(dane) {
   const imie = String(dane.imie || '').trim();
   if (!/^\p{L}[\p{L} '’-]{0,29}$/u.test(imie)) odmowa_('Wpisz imię ucznia.');
   const uczen = uczen_({ nazwisko: dane.nazwisko, inicjal: imie.charAt(0) });
   const nazwa = ladnie_(dane.nazwisko) + ' ' + ladnie_(imie);
-  const dzien = Number(dane.dzien);
-  if (!DNI[dzien] || !/^([01]\d|2[0-3]):[0-5]\d$/.test(dane.godzina)) odmowa_('Wybierz dzień i godzinę.');
-
-  // Najbliższe 8 terminów w ten dzień tygodnia
-  const teraz = new Date();
-  const dzis = Utilities.formatDate(teraz, STREFA, 'yyyy-MM-dd');
-  const terminy = [];
-  for (let i = 0; terminy.length < 8; i++) {
-    const d = new Date(Date.parse(dzis + 'T12:00:00Z') + i * 24 * GODZINA);
-    if (d.getUTCDay() !== dzien) continue;
-    const od = Utilities.parseDate(d.toISOString().slice(0, 10) + ' ' + dane.godzina, STREFA, 'yyyy-MM-dd HH:mm');
-    if (od.getTime() > teraz.getTime()) terminy.push(od.getTime());
+  const co = String(dane.co);
+  if (!CO_ILE[co]) odmowa_('Wybierz, jak często mają być zajęcia.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dane.data) || isNaN(Date.parse(dane.data)) ||
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(dane.godzina)) odmowa_('Wybierz datę i godzinę pierwszych zajęć.');
+  if (co === 'miesiac' && Number(dane.data.slice(8)) > 28) {
+    odmowa_('Przy zajęciach co miesiąc wybierz pierwszą datę między 1. a 28. dniem miesiąca, bo później taki dzień nie wypada w każdym miesiącu.');
   }
+
+  const teraz = new Date();
+  const terminy = [0, 1, 2, 3, 4, 5, 6, 7].map(function (k) { return terminSerii_(dane.data, dane.godzina, co, k); });
+  if (terminy[0] <= teraz.getTime()) odmowa_('Pierwsze zajęcia muszą być w przyszłości.');
+  if (terminy[0] > teraz.getTime() + 366 * 24 * GODZINA) odmowa_('Pierwsze zajęcia mogą być najdalej za rok.');
+
+  // Sprawdź 8 pierwszych terminów
   const dlugosc = USTAWIENIA.DLUGOSC_MINUT * 60000;
-  const zajete = kalendarz_().getEvents(teraz, new Date(terminy[7] + dlugosc)).filter(blokuje_);
+  const zajete = kalendarz_().getEvents(new Date(terminy[0]), new Date(terminy[7] + dlugosc)).filter(blokuje_);
   const kolizja = function (od) {
     return zajete.filter(function (w) {
       return w.getStartTime().getTime() < od + dlugosc && w.getEndTime().getTime() > od;
     })[0];
   };
   const kolizje = terminy.filter(kolizja);
-  if (kolizje.length === terminy.length) odmowa_('Ten termin jest zajęty przez najbliższe 8 tygodni. Wybierz inny.');
+  if (kolizje.length === terminy.length) odmowa_('Wszystkie 8 pierwszych terminów jest zajętych. Wybierz inny dzień lub godzinę.');
   if (kolizje.length && !dane.pomin) {
     return { ok: true, kolizje: kolizje.map(function (od) {
       return { start: new Date(od).toISOString(), co: kolizja(od).getTitle() };
@@ -313,15 +356,14 @@ function dodajStale_(dane) {
   }
 
   const pierwszy = terminy.filter(function (od) { return !kolizja(od); })[0];
-  const powtarzanie = CalendarApp.newRecurrence();
-  powtarzanie.addWeeklyRule();
-  powtarzanie.setTimeZone(STREFA);
+  const dataOd = Utilities.formatDate(new Date(pierwszy), STREFA, 'yyyy-MM-dd');
+  const powtarzanie = powtarzanie_(dataOd, co);
   kolizje.filter(function (od) { return od > pierwszy; })
     .forEach(function (od) { powtarzanie.addDateExclusion(new Date(od)); });
   const seria = kalendarz_().createEventSeries('Korepetycje: ' + nazwa, new Date(pierwszy), new Date(pierwszy + dlugosc),
-    powtarzanie, { description: 'Stałe zajęcia co tydzień. Dodane w panelu Kalendarza PUŚ.' });
+    powtarzanie, { description: 'Stałe zajęcia ' + CO_ILE[co] + '. Dodane w panelu Kalendarza PUŚ.' });
   PropertiesService.getScriptProperties().setProperty('stale:' + seria.getId(), JSON.stringify(
-    { nazwa: nazwa, klucz: uczen.klucz, dzien: dzien, godzina: dane.godzina, od: pierwszy }));
+    { nazwa: nazwa, klucz: uczen.klucz, dataOd: dataOd, godzina: dane.godzina, co: co }));
   return { ok: true, nazwa: nazwa, start: new Date(pierwszy).toISOString() };
 }
 
@@ -331,24 +373,21 @@ function zakonczStale_(id) {
   if (!wpis) odmowa_('Te stałe zajęcia są już zakończone.');
   const seria = kalendarz_().getEventSeriesById(id);
   const teraz = new Date();
-  if (seria && wpis.od > teraz.getTime()) {
+  const pierwszy = terminSerii_(wpis.dataOd, wpis.godzina, wpis.co, 0);
+  if (seria && pierwszy > teraz.getTime()) {
     seria.deleteEventSeries();
   } else if (seria) {
-    const odbyte = kalendarz_().getEvents(new Date(wpis.od), teraz)
+    const odbyte = kalendarz_().getEvents(new Date(pierwszy), teraz)
       .filter(function (w) { return w.getId() === id; })
       .map(function (w) { return w.getStartTime().getTime(); });
-    const powtarzanie = CalendarApp.newRecurrence();
-    powtarzanie.addWeeklyRule().until(teraz);
-    powtarzanie.setTimeZone(STREFA);
-    // Odwołane tygodnie nie mogą wrócić do kalendarza.
-    const pierwszyDzien = Utilities.formatDate(new Date(wpis.od), STREFA, 'yyyy-MM-dd');
-    for (let i = 0; ; i++) {
-      const dzien = new Date(Date.parse(pierwszyDzien + 'T12:00:00Z') + i * 7 * 24 * GODZINA).toISOString().slice(0, 10);
-      const od = Utilities.parseDate(dzien + ' ' + wpis.godzina, STREFA, 'yyyy-MM-dd HH:mm');
-      if (od.getTime() > teraz.getTime()) break;
-      if (odbyte.indexOf(od.getTime()) < 0) powtarzanie.addDateExclusion(od);
+    const powtarzanie = powtarzanie_(wpis.dataOd, wpis.co, teraz);
+    // Odwołane terminy nie mogą wrócić do kalendarza.
+    for (let k = 0; ; k++) {
+      const od = terminSerii_(wpis.dataOd, wpis.godzina, wpis.co, k);
+      if (od > teraz.getTime()) break;
+      if (odbyte.indexOf(od) < 0) powtarzanie.addDateExclusion(new Date(od));
     }
-    seria.setRecurrence(powtarzanie, new Date(wpis.od), new Date(wpis.od + USTAWIENIA.DLUGOSC_MINUT * 60000));
+    seria.setRecurrence(powtarzanie, new Date(pierwszy), new Date(pierwszy + USTAWIENIA.DLUGOSC_MINUT * 60000));
   }
   PropertiesService.getScriptProperties().deleteProperty('stale:' + id);
   return { ok: true };

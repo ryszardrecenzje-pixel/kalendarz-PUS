@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="styl.css?v=4">
+<link rel="stylesheet" href="styl.css?v=5">
 </head>
 <body>
 <p id="baner" class="baner" hidden>Tryb pokazowy. Rezerwacje nie są nigdzie zapisywane.</p>
@@ -76,18 +76,20 @@
     <div id="panel-zajecia"></div>
   </section>
   <section>
-    <h2>Stałe zajęcia co tydzień</h2>
+    <h2>Stałe zajęcia</h2>
     <ul id="panel-stale" class="lista"></ul>
     <form id="stale" class="uczen" novalidate>
       <div class="pole pole-nazwisko"><label for="s-nazwisko">Nazwisko ucznia</label><input id="s-nazwisko" maxlength="40" autocomplete="off"></div>
       <div class="pole"><label for="s-imie">Imię</label><input id="s-imie" maxlength="30" autocomplete="off"></div>
-      <div class="pole"><label for="s-dzien">Dzień</label>
-        <select id="s-dzien">
-          <option value="1">poniedziałek</option><option value="2">wtorek</option><option value="3">środa</option>
-          <option value="4">czwartek</option><option value="5">piątek</option><option value="6">sobota</option><option value="0">niedziela</option>
-        </select></div>
+      <div class="pole"><label for="s-data">Pierwsze zajęcia</label><input id="s-data" type="date"></div>
       <div class="pole"><label for="s-godzina">Godzina</label><input id="s-godzina" type="time" value="17:00"></div>
-      <button>Dodaj co tydzień</button>
+      <div class="pole"><label for="s-co">Jak często</label>
+        <select id="s-co">
+          <option value="1">co tydzień</option><option value="2">co dwa tygodnie</option>
+          <option value="3">co trzy tygodnie</option><option value="miesiac">co miesiąc</option>
+        </select></div>
+      <button>Dodaj stałe zajęcia</button>
+      <p id="s-opis" class="cichy" aria-live="polite"></p>
       <p id="stale-blad" class="blad" role="alert"></p>
     </form>
   </section>
@@ -115,8 +117,8 @@
   </div>
 </dialog>
 
-<script src="config.js?v=4"></script>
-<script src="pokaz.js?v=4"></script>
-<script src="aplikacja.js?v=4"></script>
+<script src="config.js?v=5"></script>
+<script src="pokaz.js?v=5"></script>
+<script src="aplikacja.js?v=5"></script>
 </body>
 </html>

@@ -21,11 +21,12 @@ Dopóki nie połączysz jej z Google, działa w trybie pokazowym (żółty pasek
 
 ## Panel korepetytora
 
-Kliknij **PUŚ** w nagłówku strony i wpisz PIN. Zobaczysz wszystkich zapisanych uczniów na najbliższe 30 dni i dodasz stałe zajęcia, np. Nowak Tomek, czwartek, 17:00, co tydzień.
+Kliknij **PUŚ** w nagłówku strony i wpisz PIN. Zobaczysz wszystkich zapisanych uczniów na najbliższe 30 dni i dodasz stałe zajęcia: co tydzień, co dwa tygodnie, co trzy tygodnie albo co miesiąc. Dzień tygodnia wynika z daty pierwszych zajęć.
 
-- Uczeń widzi swoje stałe zajęcia po wpisaniu nazwiska i pierwszej litery imienia (Nowak, T). Może odwołać pojedynczy tydzień na zwykłych zasadach.
+- „Co miesiąc” oznacza ten sam z kolei dzień tygodnia, np. zawsze drugi czwartek miesiąca.
+- Uczeń widzi swoje stałe zajęcia po wpisaniu nazwiska i pierwszej litery imienia (Nowak, T). Może odwołać pojedynczy termin na zwykłych zasadach.
 - **Zakończ** usuwa wszystkie przyszłe terminy ucznia. Te, które już były, zostają w kalendarzu.
-- Przy dodawaniu strona sprawdza, czy najbliższe 8 tygodni jest wolne, i pyta, co zrobić z zajętymi.
+- Przy dodawaniu strona sprawdza, czy 8 pierwszych terminów jest wolnych, i pyta, co zrobić z zajętymi.
 - Po 5 błędnych PIN-ach panel blokuje się na 15 minut, a Ty dostajesz maila.
 
 ## Jak to działa
