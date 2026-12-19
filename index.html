@@ -5,18 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#22357f">
-<title>Kalendarz PUŚ: rezerwacja korepetycji</title>
+<title>Kalendarz PUŚ: korepetycje</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%2322357f'/%3E%3Cpath d='M8 17l5 5 11-12' fill='none' stroke='%23ffe066' stroke-width='4'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="styl.css?v=7">
+<link rel="stylesheet" href="styl.css?v=8">
 </head>
 <body>
-<p id="baner" class="baner" hidden>Tryb pokazowy: uczniowie są zmyśleni, a rezerwacje nie są zapisywane. Wypróbuj: Nowak, T.</p>
+<p id="baner" class="baner" hidden>Tryb pokazowy: uczniowie i ceny są zmyślone, a zmiany nie są zapisywane. Wypróbuj: Nowak, T.</p>
 <header>
   <h1>Kalendarz <button type="button" id="wejscie" aria-label="PUŚ, panel korepetytora">PUŚ</button></h1>
-  <p id="podtytul">Zarezerwuj korepetycje albo odwołaj zaplanowane zajęcia.</p>
+  <p id="podtytul">Sprawdź swoje korepetycje albo je odwołaj.</p>
 </header>
 
 <main id="widok-ucznia">
@@ -46,13 +46,14 @@
       <button type="button" id="wstecz" aria-label="Poprzedni tydzień">‹</button>
       <button type="button" id="dalej" aria-label="Następny tydzień">›</button>
     </div>
+    <p id="zajetosc" class="zajetosc"></p>
     <ul class="legenda">
       <li><span class="probka wolna"></span><span><b>Szary</b>: godzina wolna</span></li>
       <li><span class="probka zajeta"></span><span><b>Zielony</b>: godzina zajęta</span></li>
       <li><span class="probka moja"></span><span><b>Żółty</b>: Twoje zajęcia</span></li>
-      <li><span class="probka"></span><span><b>W paski</b>: nie można rezerwować</span></li>
+      <li><span class="probka"></span><span><b>W paski</b>: poza godzinami pracy</span></li>
     </ul>
-    <p class="cichy">Naciśnij szare pole, żeby zarezerwować zajęcia. Żeby zobaczyć swoje na żółto, wpisz nazwisko i literę imienia, a potem naciśnij „Pokaż moje zajęcia”.</p>
+    <p class="cichy">Wpisz nazwisko i pierwszą literę imienia, a potem naciśnij „Pokaż moje zajęcia”. Żeby odwołać zajęcia, naciśnij żółte pole. Nowe terminy wpisuje korepetytor.</p>
     <div id="siatka" class="siatka" role="group" aria-labelledby="tydzien-tytul"></div>
   </div>
 
@@ -60,8 +61,8 @@
     <h2>Zasady rezygnacji</h2>
     <dl>
       <div><dt>12 godzin lub więcej przed zajęciami</dt><dd>bez opłaty</dd></div>
-      <div><dt>mniej niż 12 godzin</dt><dd id="zasada-50">połowa stawki</dd></div>
-      <div><dt>mniej niż 6 godzin</dt><dd id="zasada-100">cała stawka</dd></div>
+      <div><dt>mniej niż 12 godzin</dt><dd>połowa ceny zajęć</dd></div>
+      <div><dt>mniej niż 6 godzin</dt><dd>cała cena zajęć</dd></div>
     </dl>
   </section>
 </main>
@@ -73,47 +74,73 @@
     <button type="button" id="panel-wyjdz" class="drugi">Wyjdź</button>
   </div>
   <p id="panel-blad" class="blad" role="alert"></p>
-  <section>
-    <h2>Zapisani uczniowie</h2>
-    <p class="cichy">Najbliższe 30 dni</p>
-    <div id="panel-zajecia"></div>
-  </section>
-  <section>
-    <h2>Stałe zajęcia</h2>
-    <ul id="panel-stale" class="lista"></ul>
-    <form id="stale" class="uczen" novalidate>
-      <div class="pole pole-nazwisko"><label for="s-nazwisko">Nazwisko ucznia</label><input id="s-nazwisko" maxlength="40" autocomplete="off"></div>
-      <div class="pole"><label for="s-imie">Imię</label><input id="s-imie" maxlength="30" autocomplete="off"></div>
-      <div class="pole"><label for="s-data">Pierwsze zajęcia</label><input id="s-data" type="date"></div>
-      <div class="pole"><label for="s-godzina">Godzina</label><input id="s-godzina" type="time" value="17:00"></div>
-      <div class="pole"><label for="s-dlugosc">Długość</label>
-        <select id="s-dlugosc"><option value="60">60 min</option><option value="45">45 min</option></select></div>
-      <div class="pole"><label for="s-co">Jak często</label>
-        <select id="s-co">
-          <option value="1">co tydzień</option><option value="2">co dwa tygodnie</option>
-          <option value="3">co trzy tygodnie</option><option value="miesiac">co miesiąc</option>
-        </select></div>
-      <button>Dodaj stałe zajęcia</button>
-      <p id="s-opis" class="cichy" aria-live="polite"></p>
-      <p id="stale-blad" class="blad" role="alert"></p>
-    </form>
-  </section>
-</main>
+  <nav class="zakladki" aria-label="Panel korepetytora">
+    <button type="button" data-zakladka="zakladka-zajecia">Zajęcia</button>
+    <button type="button" data-zakladka="zakladka-uczniowie">Uczniowie i ceny</button>
+    <button type="button" data-zakladka="zakladka-miesiac">Podsumowanie miesiąca</button>
+  </nav>
 
-<dialog id="okno-zapis" aria-labelledby="zapis-tytul">
-  <form id="zapis">
-    <h2 id="zapis-tytul">Zarezerwuj zajęcia</h2>
-    <p id="zapis-dzien" class="okno-termin"></p>
-    <div class="wybor">
-      <div class="pole"><label for="z-godzina">Godzina</label><select id="z-godzina"></select></div>
-      <div class="pole"><label for="z-minuty">Minuty</label><select id="z-minuty"></select></div>
-      <div class="pole"><label for="z-dlugosc">Długość</label><select id="z-dlugosc"></select></div>
+  <div id="zakladka-zajecia" class="zakladka">
+    <section>
+      <h2>Dodaj zajęcia</h2>
+      <form id="stale" class="uczen" novalidate>
+        <div class="pole pole-nazwisko"><label for="s-nazwisko">Nazwisko ucznia</label><input id="s-nazwisko" maxlength="40" autocomplete="off"></div>
+        <div class="pole"><label for="s-imie">Imię</label><input id="s-imie" maxlength="30" autocomplete="off"></div>
+        <div class="pole pole-cena"><label for="s-cena">Cena zajęć (zł)</label><input id="s-cena" type="number" min="0" step="any" inputmode="decimal"></div>
+        <div class="pole"><label for="s-data">Pierwsze zajęcia</label><input id="s-data" type="date"></div>
+        <div class="pole"><label for="s-godzina">Godzina</label><input id="s-godzina" type="time" value="17:00"></div>
+        <div class="pole"><label for="s-dlugosc">Długość</label>
+          <select id="s-dlugosc"><option value="60">60 min</option><option value="45">45 min</option></select></div>
+        <div class="pole"><label for="s-co">Jak często</label>
+          <select id="s-co">
+            <option value="raz">jednorazowo</option><option value="1" selected>co tydzień</option>
+            <option value="2">co dwa tygodnie</option><option value="3">co trzy tygodnie</option><option value="miesiac">co miesiąc</option>
+          </select></div>
+        <button>Dodaj zajęcia</button>
+        <p id="s-opis" class="cichy" aria-live="polite"></p>
+        <p id="stale-blad" class="blad" role="alert"></p>
+      </form>
+    </section>
+    <section>
+      <h2>Najbliższe 30 dni</h2>
+      <div id="panel-zajecia"></div>
+    </section>
+    <section>
+      <h2>Stałe zajęcia</h2>
+      <ul id="panel-stale" class="lista"></ul>
+    </section>
+  </div>
+
+  <div id="zakladka-uczniowie" class="zakladka" hidden>
+    <section>
+      <h2>Uczniowie i ceny</h2>
+      <p class="cichy">Cena za jedne zajęcia. Nowa cena obowiązuje od dziś, minione zajęcia zostają ze starą.</p>
+      <p id="uczniowie-pusto">Uczeń pojawi się tu, gdy dodasz mu pierwsze zajęcia.</p>
+      <ul id="panel-uczniowie" class="lista"></ul>
+    </section>
+  </div>
+
+  <div id="zakladka-miesiac" class="zakladka" hidden>
+    <div class="nawigacja">
+      <h2 id="mies-tytul"></h2>
+      <button type="button" id="mies-wstecz" aria-label="Poprzedni miesiąc">‹</button>
+      <button type="button" id="mies-dalej" aria-label="Następny miesiąc">›</button>
     </div>
-    <p id="zapis-opis" aria-live="polite"></p>
-    <p id="zapis-blad" class="blad" role="alert"></p>
-    <div class="okno-przyciski"><button id="zapis-tak">Zarezerwuj</button><button type="button" id="zapis-nie" class="drugi">Wróć</button></div>
-  </form>
-</dialog>
+    <p id="mies-stan" role="status"></p>
+    <div id="mies-tresc" hidden>
+      <dl class="sumy">
+        <div><dt>Odbyte zajęcia</dt><dd id="mies-godziny"></dd><dd id="mies-lekcje" class="cichy"></dd></div>
+        <div><dt>Odwołane zajęcia</dt><dd id="mies-odwolane"></dd><dd id="mies-odwolane-ile" class="cichy"></dd></div>
+        <div><dt>Zarobek</dt><dd id="mies-zarobek"></dd><dd id="mies-oplaty" class="cichy"></dd></div>
+      </dl>
+      <p id="mies-plan"></p>
+      <table class="tabela">
+        <thead><tr><th scope="col">Uczeń</th><th scope="col">Odbyte</th><th scope="col">Odwołane</th><th scope="col">Kwota</th></tr></thead>
+        <tbody id="mies-uczniowie"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
 
 <dialog id="okno-pin" aria-labelledby="pin-tytul">
   <form id="pin-formularz">
@@ -137,8 +164,8 @@
   </div>
 </dialog>
 
-<script src="config.js?v=7"></script>
-<script src="pokaz.js?v=7"></script>
-<script src="aplikacja.js?v=7"></script>
+<script src="config.js?v=8"></script>
+<script src="pokaz.js?v=8"></script>
+<script src="aplikacja.js?v=8"></script>
 </body>
 </html>

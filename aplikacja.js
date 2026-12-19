@@ -13,9 +13,8 @@ const zakres = (t) => `${F_GODZ.format(new Date(t.start))}–${F_GODZ.format(new
 const pelny = (t) => `${F_DZIEN.format(new Date(t.start))}, ${zakres(t)}`;
 
 let polacz;            // funkcja wysyłająca polecenie do zaplecza
-let plan = { dni: [], zajete: [], najwczesniej: null }; // czas w minutach od północy w Polsce
+let plan = { dni: [], zajete: [] }; // czas w minutach od północy w Polsce
 let mojeZajecia = [];  // zajęcia wyszukanego ucznia, na siatce żółte
-let ustawienia = { stawka: {}, dlugosci: [60, 45] };
 let tydzien = null;    // poniedziałek pokazywanego tygodnia, 'RRRR-MM-DD'
 
 // ---------- połączenie ----------
@@ -72,7 +71,7 @@ async function pokazMoje(u, pokazTydzien) {
   }));
   if (!zajecia.length) {
     const li = document.createElement('li');
-    li.textContent = 'Nie masz zaplanowanych zajęć. Wybierz dzień i godzinę w kalendarzu.';
+    li.textContent = 'Nie masz zaplanowanych zajęć. Jeśli powinny tu być, sprawdź pisownię nazwiska albo napisz do korepetytora.';
     lista.append(li);
   }
   $('moje').hidden = false;
@@ -87,18 +86,12 @@ function znacznik(tekst) {
 // ---------- kalendarz ----------
 async function wczytaj() {
   const o = await zapytaj({ akcja: 'terminy' });
-  ustawienia = o.ustawienia;
-  plan = {
-    dni: o.dni,
-    zajete: o.zajete.map(naMinuty),
-    najwczesniej: { data: kluczDnia(o.najwczesniej), od: minutyDnia(o.najwczesniej) },
-  };
-  // Zacznij od tygodnia z najbliższym wolnym terminem.
-  const wolny = plan.dni.find((d) => d.zakresy.some(([a, b]) => {
-    for (let h = Math.floor(a / 60); h * 60 < b; h++) if (pierwszyWolny(d.data, h)) return true;
-    return false;
-  }));
-  tydzien ??= poniedzialek(wolny?.data ?? kluczDnia(new Date()));
+  plan = { dni: o.dni, zajete: o.zajete.map(naMinuty) };
+  // Zacznij od bieżącego tygodnia, a gdy godziny pracy już się w nim skończyły, od następnego.
+  const teraz = new Date().toISOString(), dzis = kluczDnia(teraz);
+  const dzien = plan.dni.find((d) => d.zakresy.length
+    && (d.data > dzis || (d.data === dzis && d.zakresy.at(-1)[1] > minutyDnia(teraz))));
+  tydzien ??= poniedzialek(dzien?.data ?? dzis);
   rysuj();
   $('stan').hidden = true;
   $('plan').hidden = false;
@@ -116,31 +109,24 @@ function poniedzialek(klucz) {
 }
 const minutyDnia = (iso) => { const [g, m] = F_GODZ.format(new Date(iso)).split(':'); return g * 60 + Number(m); };
 const naMinuty = (z) => ({ data: kluczDnia(z.start), od: minutyDnia(z.start), do: minutyDnia(z.koniec) || 1440 });
-const ileMinut = (z) => (new Date(z.koniec) - new Date(z.start)) / 60000;
 const zegar = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-/** Data i minuty w Polsce -> moment w czasie. */
-function chwila(data, m) {
-  const naiwnie = Date.parse(`${data}T${zegar(m)}:00Z`);
-  const wPolsce = Date.parse(`${kluczDnia(naiwnie)}T${F_GODZ.format(naiwnie)}:00Z`);
-  return new Date(naiwnie - (wPolsce - naiwnie));
+function godzinySlownie(minuty) {
+  const g = Math.floor(minuty / 60), m = minuty % 60;
+  return `${g} godz.${m ? ` ${m} min` : ''}`;
 }
+const zl = (kwota) => `${kwota.toLocaleString('pl-PL', { minimumFractionDigits: kwota % 1 ? 2 : 0, maximumFractionDigits: 2 })} zł`;
 
-/** Dlaczego nie można zarezerwować; pusty tekst = można. */
-function przeszkoda(data, od, minuty) {
-  const doKiedy = od + minuty;
-  const n = plan.najwczesniej;
-  const zakresy = plan.dni.find((d) => d.data === data)?.zakresy ?? [];
-  if (!zakresy.some(([a, b]) => od >= a && doKiedy <= b)) return 'Te zajęcia wychodzą poza godziny pracy. Wybierz wcześniejszą godzinę albo krótsze zajęcia.';
-  if (data < n.data || (data === n.data && od < n.od)) return 'Na tę godzinę jest już za późno. Wybierz późniejszą.';
-  const z = plan.zajete.find((x) => x.data === data && x.od < doKiedy && x.do > od);
-  return z ? `Ten czas nachodzi na zajęty termin ${zegar(z.od)}–${zegar(z.do)}.` : '';
-}
-/** Pierwszy możliwy początek zajęć w danej godzinie zegarowej. */
-function pierwszyWolny(data, h) {
-  for (const minuty of [...ustawienia.dlugosci].sort((a, b) => b - a)) {
-    for (let m = h * 60; m < h * 60 + 60; m += 5) if (!przeszkoda(data, m, minuty)) return { od: m, minuty };
+/** Ile minut pracy w tygodniu jest zajętych; nachodzące na siebie wydarzenia liczą się raz. */
+function zajeteMinuty(dni) {
+  let suma = 0;
+  for (const d of dni) {
+    let koniec = 0;
+    for (const z of plan.zajete.filter((x) => x.data === d).sort((a, b) => a.od - b.od)) {
+      suma += Math.max(0, z.do - Math.max(z.od, koniec));
+      koniec = Math.max(koniec, z.do);
+    }
   }
-  return null;
+  return suma;
 }
 
 function rysuj() {
@@ -184,23 +170,14 @@ function rysuj() {
     os.append(s);
   }
 
-  const n = plan.najwczesniej;
+  const pracy = plan.dni.filter((d) => dni.includes(d.data)).flatMap((d) => d.zakresy).reduce((a, [x, y]) => a + y - x, 0);
+  $('zajetosc').textContent = `Zajęte w tym tygodniu: ${godzinySlownie(zajeteMinuty(dni))} z ${godzinySlownie(pracy)} pracy`;
+
   const kolumny = dni.map((d) => {
     const k = el('div', 'kolumna');
     k.style.setProperty('--ile', gDo - gOd);
-    for (const [a, b] of plan.dni.find((x) => x.data === d)?.zakresy ?? []) {
-      const od = d < n.data ? b : d === n.data ? Math.max(a, n.od) : a;
-      if (od < b) k.append(el('div', 'wolny', od, b));
-    }
-    for (let h = gOd; h < gDo; h++) {
-      if (h > gOd) k.append(el('div', 'linia', h * 60));
-      const w = pierwszyWolny(d, h);
-      if (!w) continue;
-      const b = el('button', 'godzina', h * 60, h * 60 + 60);
-      b.setAttribute('aria-label', `Zarezerwuj: ${F_DZIEN.format(chwila(d, 720))}, od ${zegar(w.od)}`);
-      b.onclick = () => { const u = uczen(); if (u) oknoRezerwacji(u, d, w); };
-      k.append(b);
-    }
+    for (const [a, b] of plan.dni.find((x) => x.data === d)?.zakresy ?? []) k.append(el('div', 'wolny', a, b));
+    for (let h = gOd + 1; h < gDo; h++) k.append(el('div', 'linia', h * 60));
     const moje = mojeZajecia.map((z) => ({ z, ...naMinuty(z) })).filter((x) => x.data === d);
     for (const z of plan.zajete) {
       if (z.data !== d || moje.some((x) => x.od <= z.od && x.do >= z.do)) continue;
@@ -229,12 +206,7 @@ function procentOplaty(start) {
   const zostalo = new Date(start) - Date.now();
   return zostalo < 6 * GODZINA ? 100 : zostalo < 12 * GODZINA ? 50 : 0;
 }
-function opisOplaty(p, minuty) {
-  const stawka = ustawienia.stawka[minuty];
-  const kwota = stawka ? ` (${(stawka * p / 100).toLocaleString('pl-PL')} zł)` : '';
-  return (p === 50 ? 'połowa stawki' : 'cała stawka') + kwota;
-}
-const doZaplaty = (p, minuty) => opisOplaty(p, minuty).replace('połowa stawki', 'połowę stawki').replace('cała stawka', 'całą stawkę');
+const oplata = (cena, p) => Math.round(cena * p) / 100;
 
 // ---------- okno ----------
 const okno = $('okno');
@@ -262,78 +234,22 @@ function pokazOkno({ tytul, termin, tresc, tak, nie, ostrzezenie, akcja, poBledz
 }
 okno.addEventListener('cancel', (e) => { if (zajete) e.preventDefault(); });
 
-const oknoZapis = $('okno-zapis');
-let zapis = null; // { u, data } rezerwacji, która jest właśnie ustawiana
-let zapisuje = false;
-const wybranyOd = () => Number($('z-godzina').value) * 60 + Number($('z-minuty').value);
-function opcje(select, wartosci, opis, wybrana) {
-  select.replaceChildren(...wartosci.map((w) => new Option(opis(w), w, false, w === wybrana)));
-}
-function oknoRezerwacji(u, data, w) {
-  zapis = { u, data };
-  $('zapis-dzien').textContent = F_DZIEN.format(chwila(data, 720));
-  const godziny = new Set();
-  for (const [a, b] of plan.dni.find((d) => d.data === data).zakresy) {
-    for (let h = Math.floor(a / 60); h * 60 < b; h++) godziny.add(h);
-  }
-  const dwie = (x) => String(x).padStart(2, '0');
-  opcje($('z-godzina'), [...godziny], dwie, Math.floor(w.od / 60));
-  opcje($('z-minuty'), Array.from({ length: 12 }, (_, i) => i * 5), dwie, w.od % 60);
-  opcje($('z-dlugosc'), ustawienia.dlugosci, (m) => `${m} min`, w.minuty);
-  opiszZapis();
-  oknoZapis.showModal();
-}
-function opiszZapis() {
-  const od = wybranyOd(), minuty = Number($('z-dlugosc').value);
-  const problem = przeszkoda(zapis.data, od, minuty);
-  const p = procentOplaty(chwila(zapis.data, od));
-  $('zapis-blad').textContent = problem;
-  $('zapis-tak').disabled = !!problem;
-  $('zapis-opis').textContent = problem ? '' : `Zajęcia ${zegar(od)}–${zegar(od + minuty)}. ` + (p
-    ? `Zostało do nich mniej niż ${p === 50 ? 12 : 6} godzin. Jeśli je zarezerwujesz i zrezygnujesz, zapłacisz ${doZaplaty(p, minuty)}.`
-    : 'Za darmo odwołasz je najpóźniej 12 godzin przed rozpoczęciem.');
-}
-$('zapis').addEventListener('change', opiszZapis);
-$('zapis-nie').onclick = () => oknoZapis.close();
-oknoZapis.addEventListener('cancel', (e) => { if (zapisuje) e.preventDefault(); });
-$('zapis').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const { u, data } = zapis;
-  const od = wybranyOd(), dlugosc = Number($('z-dlugosc').value);
-  const pola = $('zapis').querySelectorAll('button, select');
-  zapisuje = true;
-  pola.forEach((x) => { x.disabled = true; });
-  $('zapis-tak').textContent = 'Zapisuję…'; $('zapis-blad').textContent = '';
-  let blad = '';
-  try {
-    await zapytaj({ akcja: 'rezerwuj', ...u, data, godzina: zegar(od), dlugosc });
-    oknoZapis.close();
-    pokazOkno({
-      tytul: 'Zajęcia zarezerwowane', termin: pelny({ start: chwila(data, od), koniec: chwila(data, od + dlugosc) }),
-      tresc: 'Termin jest zapisany w kalendarzu korepetytora. Do zobaczenia!', nie: 'Gotowe',
-    });
-  } catch (x) { blad = x.message; }
-  zapisuje = false;
-  pola.forEach((x) => { x.disabled = false; });
-  $('zapis-tak').textContent = 'Zarezerwuj';
-  await odswiez(u);
-  if (blad && oknoZapis.open) { opiszZapis(); $('zapis-blad').textContent = blad; }
-});
-
 function oknoOdwolania(u, z) {
   const p = procentOplaty(z.start);
+  const ile = zl(oplata(z.cena, p));
   pokazOkno({
     tytul: p ? 'Uwaga, rezygnacja jest płatna' : 'Odwołać zajęcia?', termin: pelny(z), ostrzezenie: !!p,
-    tresc: (z.stale ? 'Odwołujesz tylko ten jeden termin. Kolejne terminy zostają. ' : '') + (p ? `Do zajęć zostało mniej niż ${p === 50 ? 12 : 6} godzin. Jeśli je odwołasz, musisz zapłacić ${doZaplaty(p, ileMinut(z))} za zajęcia.`
+    tresc: (z.stale ? 'Odwołujesz tylko ten jeden termin. Kolejne terminy zostają.\n' : '') + `Cena tych zajęć: ${zl(z.cena)}.\n` + (p
+      ? `Do zajęć zostało mniej niż ${p === 50 ? 12 : 6} godzin. Jeśli je odwołasz, musisz zapłacić ${p === 50 ? 'połowę ceny' : 'całą cenę'}: ${ile}.`
       : 'Do zajęć zostało co najmniej 12 godzin, więc nic nie płacisz.'),
-    tak: p ? 'Odwołaj i zapłacę' : 'Odwołaj zajęcia', nie: 'Zostaw zajęcia',
+    tak: p ? `Odwołaj i zapłacę ${ile}` : 'Odwołaj zajęcia', nie: 'Zostaw zajęcia',
     akcja: async () => {
-      const o = await zapytaj({ akcja: 'odwolaj', ...u, id: z.id, procent: p });
+      const o = await zapytaj({ akcja: 'odwolaj', ...u, id: z.id, procent: p, cena: z.cena });
       const info = o.powiadomiono ? 'Korepetytor dostał maila o rezygnacji.'
         : 'Nie udało się wysłać maila do korepetytora, więc daj mu znać osobiście.';
       pokazOkno({
         tytul: 'Zajęcia odwołane', termin: pelny(z), ostrzezenie: !!o.procent, nie: 'Gotowe',
-        tresc: (o.procent ? `Do zapłaty: ${opisOplaty(o.procent, ileMinut(z))}. ` : 'Rezygnacja jest bez opłaty. ') + info,
+        tresc: (o.procent ? `Do zapłaty: ${zl(o.oplata)}. ` : 'Rezygnacja jest bez opłaty. ') + info,
       });
       odswiez(u);
     },
@@ -349,8 +265,20 @@ function opisSerii(data, godzina, co) {
     : `${dzien}, ${godzina}, ${co}`;
 }
 let pin = null; // tylko w pamięci, znika po wyjściu lub odświeżeniu strony
+let uczniowie = []; // { klucz, nazwa, cena }
+let miesiac = null; // 'RRRR-MM' w podsumowaniu
 
-function rysujPanel({ zajecia, stale }) {
+function przycisk(tekst, opis, akcja) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'drugi'; b.textContent = tekst;
+  b.setAttribute('aria-label', opis);
+  b.onclick = akcja;
+  return b;
+}
+
+function rysujPanel({ zajecia, stale, uczniowie: lista }) {
+  uczniowie = lista.sort((a, b) => a.nazwa.localeCompare(b.nazwa, 'pl'));
+  rysujUczniow();
   const dni = [];
   let poprzedni = null;
   for (const z of zajecia) {
@@ -370,6 +298,16 @@ function rysujPanel({ zajecia, stale }) {
     kto.textContent = z.nazwa;
     li.append(g, kto);
     if (z.stale) li.append(znacznik(z.stale));
+    li.append(przycisk('Odwołaj', `Odwołaj zajęcia: ${z.nazwa}, ${pelny(z)}`, () => pokazOkno({
+      tytul: 'Odwołać te zajęcia?', termin: `${z.nazwa}: ${pelny(z)}`, ostrzezenie: true,
+      tresc: `Odwołujesz Ty, więc uczeń nic nie płaci.${z.stale ? ' Kolejne terminy zostają.' : ''} Strona nie powiadamia ucznia, więc daj mu znać.`,
+      tak: 'Odwołaj zajęcia', nie: 'Zostaw', poBledzie: odswiezPanel,
+      akcja: async () => {
+        await zapytaj({ akcja: 'usunTermin', pin, id: z.id });
+        pokazOkno({ tytul: 'Zajęcia odwołane', termin: `${z.nazwa}: ${pelny(z)}`, tresc: '', nie: 'Gotowe' });
+        odswiezPanel();
+      },
+    })));
     dni.at(-1).append(li);
   }
   if (!dni.length) {
@@ -386,10 +324,7 @@ function rysujPanel({ zajecia, stale }) {
     const li = document.createElement('li');
     const t = document.createElement('span');
     t.textContent = opis;
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'drugi'; b.textContent = 'Zakończ';
-    b.setAttribute('aria-label', `Zakończ stałe zajęcia: ${opis}`);
-    b.onclick = () => pokazOkno({
+    const b = przycisk('Zakończ', `Zakończ stałe zajęcia: ${opis}`, () => pokazOkno({
       tytul: 'Zakończyć stałe zajęcia?', termin: opis, ostrzezenie: true,
       tresc: 'Wszystkie przyszłe terminy znikną z kalendarza i znowu będą wolne.',
       tak: 'Zakończ zajęcia', nie: 'Zostaw', poBledzie: odswiezPanel,
@@ -398,16 +333,104 @@ function rysujPanel({ zajecia, stale }) {
         pokazOkno({ tytul: 'Stałe zajęcia zakończone', termin: opis, tresc: '', nie: 'Gotowe' });
         odswiezPanel();
       },
-    });
+    }));
     li.append(t, b);
     return li;
   }));
 }
+function rysujUczniow() {
+  $('panel-uczniowie').replaceChildren(...uczniowie.map((u) => {
+    const li = document.createElement('li');
+    const kto = document.createElement('strong');
+    kto.textContent = u.nazwa;
+    const f = document.createElement('form');
+    f.className = 'cena'; f.noValidate = true;
+    const pole = document.createElement('input');
+    pole.type = 'number'; pole.min = 0; pole.step = 'any'; pole.inputMode = 'decimal'; pole.value = u.cena;
+    pole.setAttribute('aria-label', `Cena zajęć: ${u.nazwa}`);
+    const b = document.createElement('button');
+    b.className = 'drugi'; b.textContent = 'Zapisz'; b.disabled = true;
+    pole.oninput = () => { b.disabled = pole.value === '' || Number(pole.value) === u.cena; };
+    f.append(pole, 'zł', b);
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      if (b.disabled) return;
+      b.disabled = true; $('panel-blad').textContent = '';
+      try {
+        await zapytaj({ akcja: 'cena', pin, klucz: u.klucz, cena: Number(pole.value) });
+        b.textContent = 'Zapisano';
+        await odswiezPanel();
+      } catch (x) { $('panel-blad').textContent = x.message; b.disabled = false; }
+    };
+    li.append(kto, f);
+    return li;
+  }));
+  $('uczniowie-pusto').hidden = !!uczniowie.length;
+}
+
+// ---------- podsumowanie miesiąca ----------
+const F_MIES = new Intl.DateTimeFormat('pl-PL', { timeZone: 'UTC', month: 'long', year: 'numeric' });
+async function pokazPodsumowanie() {
+  const jaki = miesiac;
+  $('mies-tytul').textContent = F_MIES.format(new Date(`${jaki}-01`));
+  $('mies-tresc').hidden = true; $('mies-stan').hidden = false; $('mies-stan').textContent = 'Liczę…';
+  let o;
+  try { o = await zapytaj({ akcja: 'podsumowanie', pin, miesiac: jaki }); } catch (e) {
+    if (jaki === miesiac) $('mies-stan').textContent = e.message;
+    return;
+  }
+  if (!pin || jaki !== miesiac) return; // w międzyczasie zmieniono miesiąc
+  const suma = (pole) => o.uczniowie.reduce((a, u) => a + u[pole], 0);
+  const zarobek = suma('zarobek'), oplaty = suma('oplaty');
+  $('mies-godziny').textContent = godzinySlownie(suma('minuty'));
+  $('mies-lekcje').textContent = `Liczba zajęć: ${suma('lekcje')}`;
+  $('mies-odwolane').textContent = godzinySlownie(suma('odwolaneMinuty'));
+  $('mies-odwolane-ile').textContent = `Liczba zajęć: ${suma('odwolane')}`;
+  $('mies-zarobek').textContent = zl(zarobek + oplaty);
+  $('mies-oplaty').textContent = `W tym opłaty za późne odwołania: ${zl(oplaty)}`;
+  const planMinuty = suma('planMinuty');
+  $('mies-plan').hidden = !planMinuty;
+  $('mies-plan').textContent = `Do końca miesiąca zostało w planie: ${godzinySlownie(planMinuty)}, ${zl(suma('planKwota'))}.`;
+  $('mies-uczniowie').replaceChildren(...o.uczniowie.sort((a, b) => a.nazwa.localeCompare(b.nazwa, 'pl')).map((u) => {
+    const tr = document.createElement('tr');
+    const th = document.createElement('th');
+    th.scope = 'row'; th.textContent = u.nazwa;
+    tr.append(th, ...[godzinySlownie(u.minuty), godzinySlownie(u.odwolaneMinuty), zl(u.zarobek + u.oplaty)].map((t) => {
+      const td = document.createElement('td');
+      td.textContent = t;
+      return td;
+    }));
+    return tr;
+  }));
+  $('mies-stan').hidden = !!o.uczniowie.length;
+  $('mies-stan').textContent = 'W tym miesiącu nie ma żadnych zajęć.';
+  $('mies-tresc').hidden = !o.uczniowie.length;
+}
+function zmienMiesiac(o) {
+  const [r, m] = miesiac.split('-').map(Number);
+  miesiac = new Date(Date.UTC(r, m - 1 + o, 1)).toISOString().slice(0, 7);
+  pokazPodsumowanie();
+}
+$('mies-wstecz').onclick = () => zmienMiesiac(-1);
+$('mies-dalej').onclick = () => zmienMiesiac(1);
+
+const zakladki = [...document.querySelectorAll('[data-zakladka]')];
+function pokazZakladke(nazwa) {
+  for (const z of zakladki) {
+    const ta = z.dataset.zakladka === nazwa;
+    z.setAttribute('aria-pressed', ta);
+    $(z.dataset.zakladka).hidden = !ta;
+  }
+  if (nazwa === 'zakladka-miesiac') pokazPodsumowanie();
+}
+for (const z of zakladki) z.onclick = () => pokazZakladke(z.dataset.zakladka);
+
 async function odswiezPanel() {
   $('panel-blad').textContent = '';
   try {
     const o = await zapytaj({ akcja: 'panel', pin });
     if (pin) rysujPanel(o);
+    if (pin && !$('zakladka-miesiac').hidden) pokazPodsumowanie();
   } catch (e) { $('panel-blad').textContent = e.message; }
 }
 function pokazWidok(panel) {
@@ -438,6 +461,8 @@ $('pin-formularz').addEventListener('submit', async (e) => {
     $('s-data').min = kluczDnia(new Date());
     $('s-data').value ||= dodajDni(kluczDnia(new Date()), 1);
     opiszFormularz();
+    miesiac = kluczDnia(new Date()).slice(0, 7);
+    pokazZakladke('zakladka-zajecia');
     pokazWidok(true);
   } catch (blad) {
     $('pin-blad').textContent = blad.message;
@@ -447,7 +472,9 @@ $('pin-formularz').addEventListener('submit', async (e) => {
 $('panel-odswiez').onclick = odswiezPanel;
 $('panel-wyjdz').onclick = () => {
   pin = null;
-  $('panel-zajecia').replaceChildren(); $('panel-stale').replaceChildren();
+  for (const id of ['panel-zajecia', 'panel-stale', 'panel-uczniowie', 'mies-uczniowie']) $(id).replaceChildren();
+  $('mies-tresc').hidden = true;
+  uczniowie = [];
   $('moje').hidden = true;
   mojeZajecia = [];
   pokazWidok(false);
@@ -459,10 +486,17 @@ function opiszFormularz() {
   const d = $('s-data').value, g = $('s-godzina').value;
   $('s-opis').textContent = d && g ? `Zajęcia będą: ${opisSerii(d, g, nazwaCo($('s-co').value))}, ${$('s-dlugosc').value} min.` : '';
 }
-$('stale').addEventListener('input', opiszFormularz);
+$('stale').addEventListener('input', (e) => {
+  opiszFormularz();
+  // Znany uczeń: podpowiedz jego cenę.
+  if (e.target.id !== 's-nazwisko' && e.target.id !== 's-imie') return;
+  const wpisane = `${$('s-nazwisko').value.trim()} ${$('s-imie').value.trim()}`.toLocaleLowerCase('pl');
+  const u = uczniowie.find((x) => x.nazwa.toLocaleLowerCase('pl') === wpisane);
+  if (u) $('s-cena').value = u.cena;
+});
 
 async function dodajStale(dane) {
-  const o = await zapytaj({ akcja: 'dodajStale', pin, ...dane });
+  const o = await zapytaj({ akcja: 'dodaj', pin, ...dane });
   const kiedy = `${opisSerii(dane.data, dane.godzina, nazwaCo(dane.co))}, ${dane.dlugosc} min`;
   if (o.kolizje) {
     pokazOkno({
@@ -473,10 +507,10 @@ async function dodajStale(dane) {
     });
     return;
   }
-  $('s-nazwisko').value = $('s-imie').value = '';
+  $('s-nazwisko').value = $('s-imie').value = $('s-cena').value = '';
   pokazOkno({
-    tytul: 'Stałe zajęcia dodane', termin: `${o.nazwa}: ${kiedy}`,
-    tresc: `Pierwszy raz: ${F_DZIEN.format(new Date(o.start))}.`, nie: 'Gotowe',
+    tytul: 'Zajęcia dodane', termin: `${o.nazwa}: ${kiedy}`,
+    tresc: `${dane.co === 'raz' ? 'Termin' : 'Pierwszy raz'}: ${F_DZIEN.format(new Date(o.start))}. Cena: ${zl(dane.cena)}.`, nie: 'Gotowe',
   });
   odswiezPanel();
 }
@@ -488,6 +522,7 @@ $('stale').addEventListener('submit', async (e) => {
     await dodajStale({
       nazwisko: $('s-nazwisko').value, imie: $('s-imie').value,
       data: $('s-data').value, godzina: $('s-godzina').value, co: $('s-co').value, dlugosc: Number($('s-dlugosc').value),
+      cena: $('s-cena').value === '' ? null : Number($('s-cena').value),
     });
   } catch (blad) { $('stale-blad').textContent = blad.message; } finally { b.disabled = false; }
 });

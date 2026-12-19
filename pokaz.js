@@ -27,7 +27,7 @@ window.uruchomPokaz = async function () {
     const w = {
       id: 'pokaz-' + (++numer), tytul, opis: opcje.description || '',
       getId: () => w.id, getTitle: () => w.tytul, setTitle: (t) => { w.tytul = t; },
-      setDescription: (t) => { w.opis = t; },
+      setDescription: (t) => { w.opis = t; }, setColor() {},
       getStartTime: () => od, getEndTime: () => doKiedy, isAllDayEvent: () => !!opcje.calodniowe,
       getTag: (k) => tagi[k] ?? null, setTag: (k, v) => { tagi[k] = v; },
       deleteEvent: () => { wydarzenia.splice(wydarzenia.indexOf(w), 1); },
@@ -83,9 +83,17 @@ window.uruchomPokaz = async function () {
   };
 
   const wlasciwosci = {}, pamiec = {};
-  const kod = (await (await fetch('google-apps-script/Kod.gs?v=7')).text()).replace("PIN: ''", "PIN: 'pokaz'");
-  const obsluz = new Function('CalendarApp', 'MailApp', 'Session', 'LockService', 'Utilities', 'PropertiesService', 'CacheService',
+  const kod = (await (await fetch('google-apps-script/Kod.gs?v=8')).text()).replace("PIN: ''", "PIN: 'pokaz'");
+  // Zegar, który można cofnąć, żeby pokaz miał też minione zajęcia.
+  let cofnietyCzas = null;
+  const teraz = () => cofnietyCzas ?? Date.now();
+  class Zegar extends Date {
+    constructor(...a) { if (a.length) super(...a); else super(teraz()); }
+    static now() { return teraz(); }
+  }
+  const obsluz = new Function('Date', 'CalendarApp', 'MailApp', 'Session', 'LockService', 'Utilities', 'PropertiesService', 'CacheService',
     kod + '\nreturn obsluz_;')(
+    Zegar,
     { getDefaultCalendar: () => kalendarz, newRecurrence, Weekday },
     { sendEmail: (komu, temat, tresc) => maile.push({ komu, temat, tresc }) },
     { getEffectiveUser: () => ({ getEmail: () => 'korepetytor@example.com' }) },
@@ -117,16 +125,30 @@ window.uruchomPokaz = async function () {
     ['Jaworski', 'Leon', 6, '10:00', 60, '1'], ['Adamczyk', 'Basia', 6, '11:05', 45, '1'],
     ['Dudek', 'Szymon', 6, '12:00', 45, '2'], ['Nowicka', 'Magda', 6, '13:00', 60, '1'],
   ];
-  const jutro = Date.parse(Utilities.formatDate(new Date(), STREFA, 'yyyy-MM-dd')) + 864e5;
-  for (const [nazwisko, imie, dzien, godzina, dlugosc, co] of uczniowie) {
-    let data = new Date(jutro + ((dzien - new Date(jutro).getUTCDay() + 7) % 7) * 864e5);
-    // „Co miesiąc” nie może zaczynać się po 28. dniu
-    while (co === 'miesiac' && data.getUTCDate() > 28) data = new Date(+data + 7 * 864e5);
+  // Zajęcia zaczęły się na początku poprzedniego miesiąca.
+  const [rok, mies] = Utilities.formatDate(new Date(), STREFA, 'yyyy-MM').split('-').map(Number);
+  const poczatek = Date.UTC(rok, mies - 2, 1);
+  cofnietyCzas = poczatek;
+  uczniowie.forEach(([nazwisko, imie, dzien, godzina, dlugosc, co], i) => {
+    const data = new Date(poczatek + 864e5 + ((dzien - new Date(poczatek + 864e5).getUTCDay() + 7) % 7) * 864e5);
+    const cena = (dlugosc === 60 ? 80 : 65) + (i % 3) * 10;
     obsluz({
-      akcja: 'dodajStale', pin: 'pokaz', nazwisko, imie, godzina, dlugosc, co,
-      data: data.toISOString().slice(0, 10),
+      akcja: 'dodaj', pin: 'pokaz', nazwisko, imie, godzina, dlugosc, co, cena, data: data.toISOString().slice(0, 10),
     });
+  });
+  // Kilka odwołanych zajęć: nazwisko, litera, po ilu dniach szukać, ile godzin przed zajęciami.
+  for (const [nazwisko, inicjal, dni, godzin] of [
+    ['Kamińska', 'O', 8, 30], ['Dąbrowski', 'A', 12, 10], ['Król', 'P', 18, 3], ['Olszewski', 'A', 24, 48],
+    ['Wójcik', 'Z', 32, 9], ['Mazur', 'J', 33, 24], ['Grabowski', 'O', 34, 4], ['Stępień', 'E', 36, 20], ['Jankowski', 'S', 40, 11],
+  ]) {
+    cofnietyCzas = poczatek + dni * 864e5;
+    const z = obsluz({ akcja: 'moje', nazwisko, inicjal }).zajecia[0];
+    cofnietyCzas = Date.parse(z.start) - godzin * 36e5;
+    if (cofnietyCzas > Date.now()) continue;
+    obsluz({ akcja: 'odwolaj', nazwisko, inicjal, id: z.id, cena: z.cena, procent: godzin < 6 ? 100 : godzin < 12 ? 50 : 0 });
   }
+  cofnietyCzas = null;
+  maile.length = 0;
 
   window.pokaz = { wydarzenia, maile, utworz };
   // Dane są zmyślone, więc w pokazie pasuje dowolny PIN z co najmniej 4 cyfr.
