@@ -83,7 +83,7 @@ window.uruchomPokaz = async function () {
   };
 
   const wlasciwosci = {}, pamiec = {};
-  const kod = (await (await fetch('google-apps-script/Kod.gs?v=6')).text()).replace("PIN: ''", "PIN: 'pokaz'");
+  const kod = (await (await fetch('google-apps-script/Kod.gs?v=7')).text()).replace("PIN: ''", "PIN: 'pokaz'");
   const obsluz = new Function('CalendarApp', 'MailApp', 'Session', 'LockService', 'Utilities', 'PropertiesService', 'CacheService',
     kod + '\nreturn obsluz_;')(
     { getDefaultCalendar: () => kalendarz, newRecurrence, Weekday },
@@ -99,15 +99,34 @@ window.uruchomPokaz = async function () {
       get: (k) => pamiec[k] ?? null, put: (k, v) => { pamiec[k] = v; }, remove: (k) => { delete pamiec[k]; },
     }) });
 
-  // Kilka zajętych terminów, żeby było widać, jak wyglądają.
-  const przyklady = [['10:15', 45], ['16:00', 60], ['18:30', 45], ['13:00', 60], ['17:10', 60]];
-  obsluz({ akcja: 'terminy' }).dni.forEach((d, i) => {
-    if (!d.zakresy.length) return;
-    for (const [g, ile] of [przyklady[i % 5], przyklady[(i * 2 + 1) % 5]].filter((x, n, t) => t.indexOf(x) === n)) {
-      const od = Utilities.parseDate(d.data + ' ' + g);
-      if (kalendarz.getEvents(od, new Date(+od + ile * 6e4)).length === 0) utworz('Zajęte', od, new Date(+od + ile * 6e4));
-    }
-  });
+  // 30 zmyślonych uczniów: nazwisko, imię, dzień (1 = poniedziałek), godzina, minuty, co ile.
+  const uczniowie = [
+    ['Nowak', 'Tomek', 4, '17:00', 60, '1'], ['Kowalska', 'Ania', 1, '08:15', 45, '1'],
+    ['Wiśniewski', 'Kuba', 1, '14:00', 60, '1'], ['Wójcik', 'Zosia', 1, '15:10', 45, '1'],
+    ['Kamińska', 'Ola', 1, '16:00', 60, '1'], ['Lewandowski', 'Michał', 1, '17:15', 60, '1'],
+    ['Zielińska', 'Maja', 1, '18:30', 45, '2'], ['Szymański', 'Filip', 2, '09:00', 60, '1'],
+    ['Woźniak', 'Hania', 2, '14:30', 45, '1'], ['Dąbrowski', 'Antek', 2, '15:30', 60, '1'],
+    ['Kozłowska', 'Lena', 2, '16:45', 60, '1'], ['Jankowski', 'Staś', 2, '18:00', 60, '1'],
+    ['Mazur', 'Julka', 3, '10:20', 45, '3'], ['Krawczyk', 'Bartek', 3, '14:00', 60, '1'],
+    ['Piotrowska', 'Iga', 3, '15:15', 45, '1'], ['Grabowski', 'Olek', 3, '16:15', 60, '1'],
+    ['Pawłowska', 'Nina', 3, '17:30', 60, '2'], ['Michalski', 'Wojtek', 3, '18:45', 60, '1'],
+    ['Król', 'Pola', 4, '08:30', 60, '1'], ['Wieczorek', 'Igor', 4, '14:15', 60, '1'],
+    ['Jabłońska', 'Ala', 4, '15:30', 45, '1'], ['Wróbel', 'Janek', 4, '18:15', 45, '1'],
+    ['Majewska', 'Kinga', 5, '12:00', 60, 'miesiac'], ['Olszewski', 'Adam', 5, '14:00', 45, '1'],
+    ['Stępień', 'Ewa', 5, '15:00', 60, '1'], ['Malinowska', 'Gosia', 5, '16:10', 60, '1'],
+    ['Jaworski', 'Leon', 6, '10:00', 60, '1'], ['Adamczyk', 'Basia', 6, '11:05', 45, '1'],
+    ['Dudek', 'Szymon', 6, '12:00', 45, '2'], ['Nowicka', 'Magda', 6, '13:00', 60, '1'],
+  ];
+  const jutro = Date.parse(Utilities.formatDate(new Date(), STREFA, 'yyyy-MM-dd')) + 864e5;
+  for (const [nazwisko, imie, dzien, godzina, dlugosc, co] of uczniowie) {
+    let data = new Date(jutro + ((dzien - new Date(jutro).getUTCDay() + 7) % 7) * 864e5);
+    // „Co miesiąc” nie może zaczynać się po 28. dniu
+    while (co === 'miesiac' && data.getUTCDate() > 28) data = new Date(+data + 7 * 864e5);
+    obsluz({
+      akcja: 'dodajStale', pin: 'pokaz', nazwisko, imie, godzina, dlugosc, co,
+      data: data.toISOString().slice(0, 10),
+    });
+  }
 
   window.pokaz = { wydarzenia, maile, utworz };
   // Dane są zmyślone, więc w pokazie pasuje dowolny PIN z co najmniej 4 cyfr.

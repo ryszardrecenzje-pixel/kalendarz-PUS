@@ -12,12 +12,12 @@ const USTAWIENIA = {
 
   // Godziny, w których uczysz. Dzień bez godzin = [].
   GODZINY: {
-    poniedzialek: ['8:00-21:00'],
-    wtorek:       ['8:00-21:00'],
-    sroda:        ['8:00-21:00'],
-    czwartek:     ['8:00-21:00'],
-    piatek:       ['8:00-21:00'],
-    sobota:       ['8:00-21:00'],
+    poniedzialek: ['8:00-20:00'],
+    wtorek:       ['8:00-20:00'],
+    sroda:        ['8:00-20:00'],
+    czwartek:     ['8:00-20:00'],
+    piatek:       ['8:00-20:00'],
+    sobota:       ['10:00-14:00'],
     niedziela:    [],
   },
   DLUGOSCI: [60, 45],         // długości zajęć do wyboru, w minutach
